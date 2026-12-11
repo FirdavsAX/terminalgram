@@ -1,198 +1,276 @@
-import { TelegramClient } from 'telegram';
+import { TelegramClient, Api } from 'telegram';
 import { StringSession } from 'telegram/sessions';
 import { NewMessage } from 'telegram/events';
+import { Logger } from 'telegram/extensions';
+import { LogLevel } from 'telegram/extensions/Logger';
+import { term } from './term.js';
+import { store, isValidApiId, isValidApiHash } from './storage.js';
+import { dialogName, shortTime, errText } from './format.js';
 
-const $ = (id) => document.getElementById(id);
-const out = $('out'), inp = $('inp'), prm = $('prm'), form = $('form'), stat = $('stat');
-const LS = {
-  get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
-  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
-  del: (k) => { try { localStorage.removeItem(k); } catch {} },
+const VERSION = '0.2';
+const PAGE = 20;
+
+const state = {
+  client: null,
+  online: false,
+  dialogs: [],
+  cur: null,      // open dialog
+  oldestId: 0,    // smallest message id printed for the open chat (/more)
+  busy: false,
 };
 
-let client = null, dialogs = [], cur = null, pending = null, busy = false, unreadTotal = 0;
+// Errors after which retrying the same login step is pointless.
+const FATAL_LOGIN = /API_ID_INVALID|API_ID_PUBLISHED_FLOOD|AUTH_RESTART|PHONE_NUMBER_BANNED|FLOOD_WAIT/;
 
-// ---------- output ----------
-function line(text, cls) {
-  const d = document.createElement('div');
-  d.className = 'ln' + (cls ? ' ' + cls : '');
-  d.textContent = text;
-  out.appendChild(d);
-  out.scrollTop = out.scrollHeight;
-  return d;
+// ---------- status ----------
+function unreadTotal() { return state.dialogs.reduce((a, d) => a + (d.unreadCount || 0), 0); }
+function refreshStatus() {
+  term.setStatus({ online: state.online, unread: unreadTotal(), chat: state.cur ? dialogName(state.cur, 16) : '', busy: state.busy });
 }
-const dim = (t) => line(t, 'd');
-const acc = (t) => line(t, 'a');
-const sep = () => dim('-'.repeat(44));
-function setPrompt(t) { prm.textContent = t; }
-function setStat() { stat.textContent = `terminalgram 0.1 | ${client ? 'connected' : 'offline'} | ${unreadTotal} unread`; }
+function promptFor(d) { return d ? dialogName(d, 12).toLowerCase() + '>' : '>'; }
 
-// ---------- input ----------
-function ask(label, secret = false) {
-  setPrompt(label + '>');
-  inp.type = secret ? 'password' : 'text';
-  inp.inputMode = secret ? 'text' : (/raqam|code|kod|id/i.test(label) ? 'numeric' : 'text');
-  inp.focus();
-  return new Promise((res) => { pending = res; });
-}
-form.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const v = inp.value.trim();
-  inp.value = '';
-  if (pending) {
-    const r = pending; pending = null; inp.type = 'text'; inp.inputMode = 'text';
-    r(v);
-    return;
-  }
-  if (!v) return;
-  line(`${prm.textContent} ${v}`, 'd');
-  run(v).catch((err) => line('xato: ' + (err.errorMessage || err.message || err), 'err'));
-});
-document.querySelectorAll('[data-cmd]').forEach((b) => b.addEventListener('click', () => {
-  const c = b.getAttribute('data-cmd');
-  if (pending) { inp.focus(); return; }
-  inp.value = c; form.requestSubmit();
-}));
-
-// ---------- helpers ----------
-const two = (n) => String(n).padStart(2, '0');
-function fmtTime(sec) {
-  const d = new Date(sec * 1000), n = new Date();
-  if (d.toDateString() === n.toDateString()) return `${two(d.getHours())}:${two(d.getMinutes())}`;
-  return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
-}
-function dialogName(d) { return (d.title || d.name || '?').slice(0, 20); }
-function mediaTag(m) {
-  if (m.photo) return '[rasm]';
-  if (m.video) return '[video]';
-  if (m.voice) return '[ovozli]';
-  if (m.sticker) return '[stiker]';
-  if (m.document) return '[fayl]';
-  if (m.media) return '[media]';
-  return '';
-}
-function msgText(m) {
-  const tag = mediaTag(m);
-  const t = m.message || '';
-  return (tag ? tag + (t ? ' ' : '') : '') + t || '[xabar]';
-}
-function who(m) {
-  if (m.out) return 'you';
-  const s = m.sender;
-  return (s && (s.firstName || s.title || s.username)) || (cur ? dialogName(cur) : '?');
-}
-function printMsg(m) {
-  const d = new Date(m.date * 1000);
-  const l = line(`${two(d.getHours())}:${two(d.getMinutes())} ${who(m)} #${m.id}\n${msgText(m)}`, 'msg' + (m.out ? '' : ' in'));
-  return l;
-}
+// ---------- dialogs ----------
 async function loadDialogs() {
-  dialogs = await client.getDialogs({ limit: 30 });
-  unreadTotal = dialogs.reduce((a, d) => a + (d.unreadCount || 0), 0);
-  setStat();
+  state.dialogs = await state.client.getDialogs({ limit: 30 });
+  refreshStatus();
 }
+
 function printDialogs(list) {
-  sep();
+  term.sep();
+  if (!list.length) term.dim('  (bo\'sh)');
   list.forEach((d) => {
-    const i = dialogs.indexOf(d) + 1;
-    const un = d.unreadCount ? ('+' + d.unreadCount) : '';
-    const l = line(`${String(i).padStart(2)} ${dialogName(d).padEnd(20)}${un.padStart(4)} ${fmtTime(d.date).padStart(6)}`, 'row' + (d.unreadCount ? ' a' : ''));
-    l.addEventListener('click', () => { inp.value = '/open ' + i; form.requestSubmit(); });
+    const i = state.dialogs.indexOf(d) + 1;
+    const un = d.unreadCount ? '+' + d.unreadCount : '';
+    const text = `${String(i).padStart(2)} ${dialogName(d).padEnd(20)}${un.padStart(5)} ${shortTime(d.date).padStart(5)}`;
+    term.row(text, d.unreadCount > 0, () => exec('/open ' + i));
   });
-  sep();
-  dim(`${unreadTotal} unread / ${dialogs.length} chats`);
+  term.sep();
+  term.dim(`${unreadTotal()} unread / ${state.dialogs.length} chats`);
+}
+
+function sameChat(m, d) {
+  return d && m.chatId != null && d.id != null && m.chatId.toString() === d.id.toString();
+}
+
+function printMessages(msgs) {
+  const name = state.cur ? dialogName(state.cur) : '?';
+  msgs.forEach((m) => {
+    term.msg(m, name);
+    if (!state.oldestId || m.id < state.oldestId) state.oldestId = m.id;
+  });
+}
+
+async function openChat(i) {
+  const d = state.dialogs[i - 1];
+  if (!Number.isInteger(i) || !d) { term.dim("bunday chat yo'q. /chats"); return; }
+  state.cur = d;
+  state.oldestId = 0;
+  term.resetDay();
+  term.setPrompt(promptFor(d));
+  term.acc(dialogName(d, 40));
+  const msgs = await state.client.getMessages(d.entity, { limit: PAGE });
+  printMessages([...msgs].reverse());
+  if (!msgs.length) term.dim('  (xabar yo\'q)');
+  try { await state.client.markAsRead(d.entity); } catch { /* not critical */ }
+  d.unreadCount = 0;
+  refreshStatus();
+}
+
+async function send(text, replyTo) {
+  if (!state.cur) { term.dim('avval /open N'); return; }
+  if (!text) return;
+  const m = await state.client.sendMessage(state.cur.entity, { message: text, replyTo });
+  term.msg(m);
 }
 
 // ---------- commands ----------
-const HELP = [
-  ['/chats', "chatlar ro'yxati"], ['/open N', 'N-chatni ochish'], ['/unread', "o'qilmaganlar"],
-  ['/search so\'z', 'joriy chatda qidirish'], ['/reply ID matn', 'xabarga javob'],
-  ['/send matn', 'yozish (oddiy matn ham yuboriladi)'], ['/more', 'eskiroq xabarlar'], ['/logout', 'chiqish'],
-];
-async function openChat(i) {
-  const d = dialogs[i - 1];
-  if (!d) return dim('bunday chat yo\'q. /chats');
-  cur = d;
-  setPrompt(dialogName(d).toLowerCase().slice(0, 10) + '>');
-  acc(dialogName(d));
-  sep();
-  const msgs = await client.getMessages(d.entity, { limit: 20 });
-  msgs.reverse().forEach(printMsg);
-  try { await client.markAsRead(d.entity); d.dialog.unreadCount = 0; } catch {}
-  d.unreadCount = 0; unreadTotal = dialogs.reduce((a, x) => a + (x.unreadCount || 0), 0); setStat();
-}
-async function run(v) {
-  if (busy) return; busy = true;
+const needChat = () => { if (state.cur) return false; term.dim('avval /open N'); return true; };
+
+const COMMANDS = {
+  '/help': {
+    help: 'yordam',
+    run() {
+      term.sep('buyruqlar');
+      Object.entries(COMMANDS).forEach(([name, c]) => term.line(`${(name + (c.args ? ' ' + c.args : '')).padEnd(18)}${c.help}`, 'hl'));
+      term.dim('oddiy matn ochiq chatga yuboriladi');
+      term.sep();
+    },
+    offline: true,
+  },
+  '/chats': { help: "chatlar ro'yxati", async run() { await loadDialogs(); printDialogs(state.dialogs); } },
+  '/unread': { help: "o'qilmaganlar", async run() { await loadDialogs(); printDialogs(state.dialogs.filter((d) => d.unreadCount)); } },
+  '/open': {
+    args: 'N', help: 'N-chatni ochish',
+    async run(arg) { if (!state.dialogs.length) await loadDialogs(); await openChat(parseInt(arg, 10)); },
+  },
+  '/back': {
+    help: 'chatdan chiqish',
+    run() { state.cur = null; term.setPrompt('>'); refreshStatus(); term.dim('chat yopildi'); },
+  },
+  '/send': { args: 'matn', help: 'xabar yuborish', run: (arg) => send(arg) },
+  '/reply': {
+    args: 'ID matn', help: '#ID xabarga javob',
+    async run(arg) {
+      const m = arg.match(/^#?(\d+)\s+([\s\S]+)/);
+      if (!m) { term.dim('/reply ID matn'); return; }
+      await send(m[2], parseInt(m[1], 10));
+    },
+  },
+  '/search': {
+    args: "so'z", help: 'chatda qidirish',
+    async run(arg) {
+      if (needChat()) return;
+      if (!arg) { term.dim("/search so'z"); return; }
+      const r = await state.client.getMessages(state.cur.entity, { search: arg, limit: PAGE });
+      term.sep(`qidiruv: ${arg}`); term.resetDay();
+      [...r].reverse().forEach((m) => term.msg(m, dialogName(state.cur)));
+      term.dim(`${r.length} ta topildi`);
+    },
+  },
+  '/more': {
+    help: 'eskiroq xabarlar',
+    async run() {
+      if (needChat()) return;
+      const r = await state.client.getMessages(state.cur.entity, { limit: PAGE, offsetId: state.oldestId || 0 });
+      if (!r.length) { term.dim('boshqa xabar yo\'q'); return; }
+      term.sep('eskiroq'); term.resetDay();
+      printMessages([...r].reverse());
+    },
+  },
+  '/clear': { help: 'ekranni tozalash', run() { term.clear(); }, offline: true },
+  '/logout': {
+    help: 'akkauntdan chiqish',
+    async run() {
+      try { await state.client.invoke(new Api.auth.LogOut()); } catch { /* session may be dead already */ }
+      await shutdown();
+      store.clearSession();
+      term.ok('chiqildi.');
+      setTimeout(() => location.reload(), 800);
+    },
+  },
+  '/reset': {
+    help: "kalitlar va sessiyani o'chirish",
+    offline: true,
+    async run() {
+      const a = await term.ask('api_id, api_hash va sessiya o\'chadi. "ha" deb yozing');
+      term.setPrompt(promptFor(state.cur));
+      if (a.toLowerCase() !== 'ha') { term.dim('bekor qilindi'); return; }
+      if (state.client && state.online) { try { await state.client.invoke(new Api.auth.LogOut()); } catch { /* ignore */ } }
+      await shutdown();
+      store.clearAll();
+      term.ok("o'chirildi.");
+      setTimeout(() => location.reload(), 800);
+    },
+  },
+};
+
+async function exec(input) {
+  if (state.busy) { term.dim('kuting…'); return; }
+  term.line(`${term.prompt()} ${input}`, 'd echo');
+  const name = input.split(/\s+/)[0];
+  const isCmd = input.startsWith('/');
+  const cmd = isCmd ? COMMANDS[name.toLowerCase()] : null;
+  if (isCmd && !cmd) { term.dim("noma'lum buyruq. /help"); return; }
+  if (!state.online && !(cmd && cmd.offline)) { term.dim('ulanmagan. /reset yoki ilovani qayta oching'); return; }
+  state.busy = true; refreshStatus();
   try {
-    if (!v.startsWith('/')) { return await send(v); }
-    const [cmd, ...rest] = v.split(' ');
-    const arg = rest.join(' ').trim();
-    switch (cmd) {
-      case '/help': sep(); HELP.forEach(([c, t]) => { acc(c); dim('  ' + t); }); sep(); break;
-      case '/chats': await loadDialogs(); printDialogs(dialogs); break;
-      case '/unread': await loadDialogs(); printDialogs(dialogs.filter((d) => d.unreadCount)); break;
-      case '/open': if (!dialogs.length) await loadDialogs(); await openChat(parseInt(arg, 10)); break;
-      case '/send': await send(arg); break;
-      case '/reply': {
-        const m = arg.match(/^(\d+)\s+([\s\S]+)/);
-        if (!m) { dim('/reply ID matn'); break; }
-        await send(m[2], parseInt(m[1], 10)); break;
-      }
-      case '/search': {
-        if (!cur) { dim('avval /open N'); break; }
-        const r = await client.getMessages(cur.entity, { search: arg, limit: 10 });
-        sep(); r.reverse().forEach(printMsg); dim(`${r.length} ta topildi`); break;
-      }
-      case '/more': {
-        if (!cur) { dim('avval /open N'); break; }
-        const first = out.querySelector('.msg');
-        const ids = [...out.querySelectorAll('.msg')].map((x) => +x.textContent.match(/#(\d+)/)[1]);
-        const minId = Math.min(...ids);
-        const r = await client.getMessages(cur.entity, { limit: 20, offsetId: minId });
-        sep(); r.reverse().forEach(printMsg); break;
-      }
-      case '/logout': try { await client.invoke(new (await import('telegram')).Api.auth.LogOut()); } catch {}
-        LS.del('tg_session'); line('chiqildi. Sahifani qayta oching.', 'a'); client = null; setStat(); break;
-      default: dim("noma'lum buyruq. /help");
-    }
-  } finally { busy = false; }
-}
-async function send(text, replyTo) {
-  if (!cur) return dim('avval /open N');
-  if (!text) return;
-  const m = await client.sendMessage(cur.entity, { message: text, replyTo });
-  printMsg(m);
+    if (isCmd) await cmd.run(input.slice(name.length).trim());
+    else await send(input);
+  } catch (e) {
+    term.err(errText(e));
+  } finally {
+    state.busy = false; refreshStatus();
+  }
 }
 
-// ---------- start / login ----------
-async function main() {
-  setStat();
-  acc('terminalgram 0.1');
-  dim('Telegram terminal klient');
-  let apiId = parseInt(LS.get('tg_api_id'), 10), apiHash = LS.get('tg_api_hash');
-  if (!apiId || !apiHash) {
-    dim('my.telegram.org dan olgan kalitlaringizni kiriting.');
-    dim('Ular faqat shu telefonda saqlanadi.');
-    apiId = parseInt(await ask('api_id'), 10);
-    apiHash = await ask('api_hash', true);
-    LS.set('tg_api_id', String(apiId)); LS.set('tg_api_hash', apiHash);
+// ---------- login ----------
+async function askCreds() {
+  term.dim('my.telegram.org > API development tools dan');
+  term.dim('api_id va api_hash ni kiriting. Ular faqat shu qurilmada saqlanadi.');
+  let apiId;
+  for (;;) {
+    apiId = parseInt(await term.ask('api_id', { mode: 'numeric' }), 10);
+    if (isValidApiId(apiId)) break;
+    term.err("api_id faqat raqamlardan iborat bo'lishi kerak");
   }
-  client = new TelegramClient(new StringSession(LS.get('tg_session')), apiId, apiHash, { connectionRetries: 5, useWSS: true });
-  await client.start({
-    phoneNumber: () => ask('telefon raqam (+998...)'),
-    phoneCode: () => ask('Telegram kodi'),
-    password: () => ask('2FA parol', true),
-    onError: (e) => { line('xato: ' + (e.errorMessage || e.message), 'err'); return true; },
-  });
-  LS.set('tg_session', client.session.save());
-  setStat(); setPrompt('>');
-  client.addEventHandler((ev) => {
-    const m = ev.message;
-    if (cur && m.chatId && cur.id && m.chatId.toString() === cur.id.toString()) { printMsg(m); client.markAsRead(cur.entity).catch(() => {}); }
-    else { unreadTotal++; setStat(); }
-  }, new NewMessage({}));
-  await loadDialogs();
-  dim('ulandi. /chats yoki /help');
-  await run('/chats');
+  let apiHash;
+  for (;;) {
+    apiHash = (await term.ask('api_hash', { secret: true })).toLowerCase();
+    if (isValidApiHash(apiHash)) break;
+    term.err('api_hash 32 ta hex belgidan iborat bo\'lishi kerak');
+  }
+  return { apiId, apiHash };
 }
-main().catch((e) => line('xato: ' + (e.errorMessage || e.message || e), 'err'));
+
+async function shutdown() {
+  state.online = false;
+  if (state.client) { try { await state.client.destroy(); } catch { /* ignore */ } }
+  state.client = null;
+  refreshStatus();
+}
+
+function onNewMessage(ev) {
+  const m = ev.message;
+  if (sameChat(m, state.cur)) {
+    term.msg(m, dialogName(state.cur));
+    state.client.markAsRead(state.cur.entity).catch(() => {});
+    return;
+  }
+  if (m.out) return;
+  const d = state.dialogs.find((x) => sameChat(m, x));
+  if (d) d.unreadCount = (d.unreadCount || 0) + 1;
+  refreshStatus();
+}
+
+async function main() {
+  term.onSubmit(exec);
+  refreshStatus();
+  term.acc(`terminalgram ${VERSION}`);
+  term.dim('Telegram terminal klient. /help');
+
+  const saved = store.getCreds();
+  const creds = saved || await askCreds();
+
+  const logger = new Logger(LogLevel.ERROR);
+  state.client = new TelegramClient(new StringSession(store.getSession()), creds.apiId, creds.apiHash, {
+    connectionRetries: 5,
+    useWSS: true,
+    deviceModel: 'terminalgram',
+    systemVersion: (navigator.userAgent.match(/Android [\d.]+/) || ['web'])[0],
+    appVersion: VERSION,
+    baseLogger: logger,
+  });
+
+  term.dim('ulanmoqda…');
+  let fatal = null;
+  await state.client.start({
+    phoneNumber: () => term.ask('telefon (+998...)', { mode: 'tel' }),
+    phoneCode: () => term.ask('Telegram kodi', { mode: 'numeric' }),
+    password: (hint) => term.ask('2FA parol' + (hint ? ` (${hint})` : ''), { secret: true }),
+    onError: async (e) => {
+      const msg = errText(e);
+      term.err(msg);
+      if (FATAL_LOGIN.test(msg)) { fatal = e; return true; }
+      return false; // retry this step (wrong code, wrong password, etc.)
+    },
+  });
+  if (fatal) throw fatal;
+
+  // Persist only after a successful login, so wrong keys never get stuck in storage.
+  store.saveCreds(creds);
+  store.saveSession(state.client.session.save());
+  state.online = true;
+  term.setPrompt('>');
+  state.client.addEventHandler(onNewMessage, new NewMessage({}));
+  term.ok('ulandi.');
+  await exec('/chats');
+}
+
+main().catch(async (e) => {
+  term.err(errText(e));
+  if (/API_ID_INVALID/.test(errText(e))) { store.clearAll(); term.dim("api_id/api_hash noto'g'ri — o'chirildi. Ilovani qayta oching."); }
+  else term.dim('qayta urinish uchun ilovani qayta oching, kalitlarni almashtirish uchun /reset');
+  term.setPrompt('>');
+  state.online = false;
+  refreshStatus();
+});
