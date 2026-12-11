@@ -7,7 +7,9 @@ import { term } from './term.js';
 import { store, isValidApiId, isValidApiHash } from './storage.js';
 import { dialogName, shortTime, errText } from './format.js';
 
-const VERSION = '0.2';
+const VERSION = __APP_VERSION__;
+// Build-time key (see build.mjs). When present, users log in with phone + code only.
+const BUILT_IN = __TG_API_ID__ ? { apiId: __TG_API_ID__, apiHash: __TG_API_HASH__ } : null;
 const PAGE = 20;
 
 const state = {
@@ -178,10 +180,11 @@ const COMMANDS = {
     },
   },
   '/reset': {
-    help: "kalitlar va sessiyani o'chirish",
+    help: BUILT_IN ? "sessiyani o'chirib, qaytadan kirish" : "kalitlar va sessiyani o'chirish",
     offline: true,
     async run() {
-      const a = await term.ask('api_id, api_hash va sessiya o\'chadi. "ha" deb yozing');
+      const what = BUILT_IN ? 'sessiya' : 'api_id, api_hash va sessiya';
+      const a = await term.ask(`${what} o'chadi. "ha" deb yozing`);
       term.setPrompt(promptFor(state.cur));
       if (a.toLowerCase() !== 'ha') { term.dim('bekor qilindi'); return; }
       if (state.client && state.online) { try { await state.client.invoke(new Api.auth.LogOut()); } catch { /* ignore */ } }
@@ -261,8 +264,8 @@ async function main() {
   term.acc(`terminalgram ${VERSION}`);
   term.dim('Telegram terminal klient. /help');
 
-  const saved = store.getCreds();
-  const creds = saved || await askCreds();
+  const creds = BUILT_IN || store.getCreds() || await askCreds();
+  if (!store.getSession()) term.dim('Kirish: telefon raqamingiz va Telegram yuborgan kod.');
 
   const logger = new Logger(LogLevel.ERROR);
   state.client = new TelegramClient(new StringSession(store.getSession()), creds.apiId, creds.apiHash, {
@@ -290,7 +293,7 @@ async function main() {
   if (fatal) throw fatal;
 
   // Persist only after a successful login, so wrong keys never get stuck in storage.
-  store.saveCreds(creds);
+  if (!BUILT_IN) store.saveCreds(creds);
   store.saveSession(state.client.session.save());
   state.online = true;
   term.setPrompt('>');
@@ -301,7 +304,10 @@ async function main() {
 
 main().catch(async (e) => {
   term.err(errText(e));
-  if (/API_ID_INVALID/.test(errText(e))) { store.clearAll(); term.dim("api_id/api_hash noto'g'ri — o'chirildi. Ilovani qayta oching."); }
+  const keyBroken = /API_ID_INVALID|API_ID_PUBLISHED_FLOOD/.test(errText(e));
+  if (keyBroken && BUILT_IN) term.dim("ilova kaliti ishlamayapti. Yangi versiyani o'rnating.");
+  else if (keyBroken) { store.clearAll(); term.dim("api_id/api_hash noto'g'ri — o'chirildi. Ilovani qayta oching."); }
+  else if (/AUTH_KEY_UNREGISTERED|SESSION_REVOKED/.test(errText(e))) { store.clearSession(); term.dim('sessiya tugagan. Ilovani qayta oching va qaytadan kiring.'); }
   else term.dim('qayta urinish uchun ilovani qayta oching, kalitlarni almashtirish uchun /reset');
   term.setPrompt('>');
   state.online = false;
