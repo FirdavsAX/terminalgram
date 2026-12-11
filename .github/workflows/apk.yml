@@ -23,7 +23,6 @@ jobs:
     permissions:
       contents: read
     outputs:
-      apk: ${{ steps.gradle.outputs.apk }}
       signed: ${{ steps.keystore.outputs.signed }}
       api: ${{ steps.build.outputs.api }}
     steps:
@@ -135,8 +134,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          APK: ${{ needs.apk.outputs.apk }}
         run: |
+          # The file name is found here: GitHub drops job outputs that look like a secret.
+          APK=$(ls terminalgram-*.apk)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$APK" --clobber
           else
