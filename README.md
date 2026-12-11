@@ -1,6 +1,6 @@
 # terminalgram
 
-Terminal-style Telegram client for Android and desktop (Windows; macOS/Linux experimental). Chats and messages as plain text, driven by commands. No pictures, no animations, no noise.
+Terminal-style Telegram client for Android and desktop (Windows; Linux experimental). Chats and messages as plain text, driven by commands. No pictures, no animations, no noise.
 
 > Unofficial. Not affiliated with or endorsed by Telegram. You use your own Telegram API credentials.
 
@@ -55,7 +55,7 @@ Xabarni **bosing** — ostida `↩ javob` / `✕ o'chirish` tugmalari chiqadi. O
 
 Hech qanday `api_id`/`api_hash` kerak emas. Sessiya faqat telefoningizda saqlanadi va zaxira nusxaga tushmaydi. Telegram'da **Sozlamalar → Qurilmalar** bo'limida `terminalgram` ko'rinadi; istalgan payt u yerdan chiqarib yuborishingiz mumkin.
 
-## Desktop (Windows, macOS, Linux)
+## Desktop (Windows, Linux)
 
 Xuddi shu `www/` ilovasi [Electron](https://www.electronjs.org) oynasida ishlaydi. Desktop qismi `desktop/` papkasida, umumiy kod (`src/`, `build.mjs`) bitta.
 
@@ -67,21 +67,18 @@ Xuddi shu `www/` ilovasi [Electron](https://www.electronjs.org) oynasida ishlayd
 | --- | --- |
 | `terminalgram-X.Y.Z-setup.exe` | Windows installer (administrator huquqi shart emas) |
 | `terminalgram-X.Y.Z-portable.exe` | Windows, o'rnatmasdan ishga tushadi |
-| `terminalgram-X.Y.Z-mac-arm64.dmg` / `-mac-x64.dmg` | macOS (tajribaviy) |
 | `terminalgram-X.Y.Z-linux-x86_64.AppImage` | Linux (tajribaviy) |
 
 Fayllar imzolanmagan:
 
 - **Windows**: "Windows protected your PC" oynasi chiqadi → **More info → Run anyway**.
-- **macOS**: Finder'da ilovani o'ng tugma → **Open**. "Damaged" desa: `xattr -dr com.apple.quarantine /Applications/terminalgram.app`.
 - **Linux**: `chmod +x terminalgram-*.AppImage && ./terminalgram-*.AppImage`.
 
 Klaviatura: kursor doim kirish maydonida, **Enter** yuboradi, **↑/↓** oldingi buyruqlar (faqat xotirada, diskka yozilmaydi; telefon, kod va parol javoblari tarixga tushmaydi).
 
-Sessiya operatsion tizim kalitlar ombori bilan shifrlanadi (Windows DPAPI, macOS Keychain, Linux libsecret/kwallet) va `secure-store.json` faylida turadi:
+Sessiya operatsion tizim kalitlar ombori bilan shifrlanadi (Windows DPAPI, Linux libsecret/kwallet) va `secure-store.json` faylida turadi:
 
 - Windows: `%APPDATA%\terminalgram\`
-- macOS: `~/Library/Application Support/terminalgram/`
 - Linux: `~/.config/terminalgram/`
 
 Linux'da kalitlar ombori bo'lmasa sessiya saqlanmaydi va har safar qaytadan kirasiz (ilova buni ogohlantiradi). Ilova faqat bitta nusxada ochiladi.
@@ -100,7 +97,7 @@ npm start              # Electron oynasi
 
 Installer yig'ish (shu OS uchun): `cd desktop && npm run dist`. Natija `desktop/dist/` da. Windows'da repo qisqa yo'lda bo'lsin (masalan `C:\src\terminalgram`): NSIS 260 belgidan uzun yo'llarni ocholmaydi.
 
-CI: `.github/workflows/desktop.yml` `v*` teg va qo'lda **Run workflow** da Windows, macOS, Linux uchun yig'adi va **Artifacts** ga qo'yadi. Tegda fayllarni o'sha tegdagi Release'ga qo'shadi. Release'ni `apk.yml` yaratadi, desktop workflow uni 30 daqiqagacha kutadi va o'zi yaratmaydi, shuning uchun ikkala workflow to'qnashmaydi.
+CI: `.github/workflows/desktop.yml` `v*` teg va qo'lda **Run workflow** da Windows va Linux uchun yig'adi va **Artifacts** ga qo'yadi. Tegda fayllarni o'sha tegdagi Release'ga qo'shadi. Release'ni `apk.yml` yaratadi, desktop workflow uni 30 daqiqagacha kutadi va o'zi yaratmaydi, shuning uchun ikkala workflow to'qnashmaydi.
 
 ## Reliz chiqarish (loyiha egasi uchun)
 
@@ -147,7 +144,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-GitHub Actions bir necha daqiqada imzolangan APK ni, so'ng desktop fayllarini (`.exe`, `.dmg`, `.AppImage`) yig'ib, o'sha release sahifasiga qo'shadi. `main` ga har bir push esa sinov uchun APK ni **Actions → Build APK → Artifacts** ga qo'yadi.
+GitHub Actions bir necha daqiqada imzolangan APK ni, so'ng desktop fayllarini (`.exe`, `.AppImage`) yig'ib, o'sha release sahifasiga qo'shadi. `main` ga har bir push esa sinov uchun APK ni **Actions → Build APK → Artifacts** ga qo'yadi.
 
 ### Kompyuterda yig'ish
 
