@@ -71,7 +71,7 @@ cd android && ./gradlew assembleDebug
 # android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Brauzerda sinash uchun `npm run build` dan so'ng `www/index.html` ni oching.
+Ilova faqat Android APK sifatida ishlaydi: `www/` dagi interfeys Capacitor orqali APK ichiga joylanadi va telefonda lokal ochiladi, hech qanday web server yoki sayt yo'q.
 
 ## Tuzilishi
 
