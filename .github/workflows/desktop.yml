@@ -18,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
-    # Windows is the main target; macOS / Linux builds are best-effort.
+        os: [windows-latest, ubuntu-latest]
+    # Windows is the main target; the Linux build is best-effort.
     continue-on-error: ${{ matrix.os != 'windows-latest' }}
     env:
       # Telegram API key for the whole app (same secrets as apk.yml). Empty -> users enter their own.
@@ -61,7 +61,6 @@ jobs:
           if-no-files-found: error
           path: |
             desktop/dist/*.exe
-            desktop/dist/*.dmg
             desktop/dist/*.AppImage
 
   release:

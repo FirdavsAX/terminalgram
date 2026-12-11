@@ -39,12 +39,6 @@ module.exports = {
   },
   portable: { artifactName: 'terminalgram-${version}-portable.${ext}' },
 
-  mac: {
-    target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
-    category: 'public.app-category.social-networking',
-    artifactName: 'terminalgram-${version}-mac-${arch}.${ext}',
-  },
-
   linux: {
     target: [{ target: 'AppImage', arch: ['x64'] }],
     category: 'Network',
