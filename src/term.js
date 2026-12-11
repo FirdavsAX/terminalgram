@@ -6,6 +6,8 @@ const out = $('out'), inp = $('inp'), prm = $('prm'), form = $('form'), stat = $
 
 let pending = null;   // resolver of an active ask()
 let lastDay = '';     // last printed day separator
+let onAction = null;  // (action, id) => void, set by onMessageAction()
+let openBar = null;   // currently shown action bar under a message
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -46,8 +48,43 @@ export const term = {
     const replyId = m.replyTo && m.replyTo.replyToMsgId;
     if (replyId) head.append(el('span', 'd', ' ↳#' + replyId));
     row.append(head, el('div', 'mb', msgText(m)));
+    row.tabIndex = 0;
+    row.title = 'bosing: javob / o\'chirish';
+    const toggle = () => term.toggleActions(row, m.id);
+    row.addEventListener('click', (e) => { if (!e.target.closest('.acts')) toggle(); });
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === row) toggle(); });
     return append(row);
   },
+
+  /** Tap a message -> small action bar under it: reply / delete / cancel. */
+  toggleActions(row, id) {
+    const had = openBar && openBar.parentElement === row;
+    if (openBar) { openBar.remove(); openBar = null; }
+    if (had || row.classList.contains('del')) return;
+    const bar = el('div', 'acts');
+    const btn = (label, action, cls) => {
+      const b = el('button', cls, label);
+      b.type = 'button';
+      b.addEventListener('click', () => { bar.remove(); openBar = null; if (action && onAction) onAction(action, id); });
+      return b;
+    };
+    bar.append(btn('↩ javob', 'reply'), btn("✕ o'chirish", 'delete', 'danger'), btn('bekor', null, 'd'));
+    row.append(bar);
+    openBar = bar;
+  },
+
+  onMessageAction(fn) { onAction = fn; },
+
+  markDeleted(ids) {
+    ids.forEach((id) => out.querySelectorAll(`.msg[data-id="${Number(id)}"]`).forEach((row) => {
+      row.classList.add('del');
+      const body = row.querySelector('.mb');
+      if (body) body.textContent = "[o'chirildi]";
+      const bar = row.querySelector('.acts'); if (bar) bar.remove();
+    }));
+  },
+
+  setInput(text) { inp.value = text; inp.focus(); inp.setSelectionRange(text.length, text.length); },
 
   row(text, highlight, onClick) {
     const n = el('div', 'ln row' + (highlight ? ' a' : ''), text);

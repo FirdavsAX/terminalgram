@@ -34,6 +34,7 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 | `/open N` | N-chatni ochish |
 | `/send matn` | yuborish (oddiy matn ham yuboriladi) |
 | `/reply ID matn` | `#ID` xabarga javob |
+| `/delete [ID...]` | xabarni o'chirish (ID siz — oxirgi xabaringiz) |
 | `/search so'z` | ochiq chatda qidirish |
 | `/more` | eskiroq xabarlar |
 | `/back` | chatdan chiqish |
@@ -41,6 +42,8 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 | `/logout` | akkauntdan chiqish |
 | `/reset` | `api_id`, `api_hash` va sessiyani o'chirish |
 | `/help` | yordam |
+
+Xabarni **bosing** — ostida `↩ javob` / `✕ o'chirish` tugmalari chiqadi. O'chirishda tasdiq so'raladi: `ha` — hamma uchun, `men` — faqat sizda.
 
 ## Boshlash
 

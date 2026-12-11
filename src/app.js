@@ -16,6 +16,7 @@ const state = {
   dialogs: [],
   cur: null,      // open dialog
   oldestId: 0,    // smallest message id printed for the open chat (/more)
+  lastOwnId: 0,   // newest own message id in the open chat (/delete without ID)
   busy: false,
 };
 
@@ -52,12 +53,27 @@ function sameChat(m, d) {
   return d && m.chatId != null && d.id != null && m.chatId.toString() === d.id.toString();
 }
 
+function showMsg(m) {
+  term.msg(m, state.cur ? dialogName(state.cur) : '?');
+  if (m.out && m.id > state.lastOwnId) state.lastOwnId = m.id;
+}
+
 function printMessages(msgs) {
-  const name = state.cur ? dialogName(state.cur) : '?';
   msgs.forEach((m) => {
-    term.msg(m, name);
+    showMsg(m);
     if (!state.oldestId || m.id < state.oldestId) state.oldestId = m.id;
   });
+}
+
+async function deleteMessages(ids) {
+  const label = ids.map((id) => '#' + id).join(' ');
+  const a = (await term.ask(`${label} o'chirilsinmi? ha = hamma uchun, men = faqat menda`)).toLowerCase();
+  term.setPrompt(promptFor(state.cur));
+  if (a !== 'ha' && a !== 'men') { term.dim('bekor qilindi'); return; }
+  await state.client.deleteMessages(state.cur.entity, ids, { revoke: a === 'ha' });
+  term.markDeleted(ids);
+  if (ids.includes(state.lastOwnId)) state.lastOwnId = 0;
+  term.ok(`${label} o'chirildi` + (a === 'ha' ? '' : ' (faqat sizda)'));
 }
 
 async function openChat(i) {
@@ -65,6 +81,7 @@ async function openChat(i) {
   if (!Number.isInteger(i) || !d) { term.dim("bunday chat yo'q. /chats"); return; }
   state.cur = d;
   state.oldestId = 0;
+  state.lastOwnId = 0;
   term.resetDay();
   term.setPrompt(promptFor(d));
   term.acc(dialogName(d, 40));
@@ -80,7 +97,7 @@ async function send(text, replyTo) {
   if (!state.cur) { term.dim('avval /open N'); return; }
   if (!text) return;
   const m = await state.client.sendMessage(state.cur.entity, { message: text, replyTo });
-  term.msg(m);
+  showMsg(m);
 }
 
 // ---------- commands ----------
@@ -114,6 +131,18 @@ const COMMANDS = {
       const m = arg.match(/^#?(\d+)\s+([\s\S]+)/);
       if (!m) { term.dim('/reply ID matn'); return; }
       await send(m[2], parseInt(m[1], 10));
+    },
+  },
+  '/delete': {
+    args: '[ID...]', help: "xabarni o'chirish (ID siz: oxirgi xabaringiz)",
+    async run(arg) {
+      if (needChat()) return;
+      let ids = (arg.match(/\d+/g) || []).map(Number);
+      if (!ids.length) {
+        if (!state.lastOwnId) { term.dim("o'chirish uchun xabaringiz yo'q. /delete ID yoki xabarni bosing"); return; }
+        ids = [state.lastOwnId];
+      }
+      await deleteMessages(ids.slice(0, 100));
     },
   },
   '/search': {
@@ -212,7 +241,7 @@ async function shutdown() {
 function onNewMessage(ev) {
   const m = ev.message;
   if (sameChat(m, state.cur)) {
-    term.msg(m, dialogName(state.cur));
+    showMsg(m);
     state.client.markAsRead(state.cur.entity).catch(() => {});
     return;
   }
@@ -224,6 +253,10 @@ function onNewMessage(ev) {
 
 async function main() {
   term.onSubmit(exec);
+  term.onMessageAction((action, id) => {
+    if (action === 'reply') term.setInput(`/reply ${id} `);
+    if (action === 'delete') exec(`/delete ${id}`);
+  });
   refreshStatus();
   term.acc(`terminalgram ${VERSION}`);
   term.dim('Telegram terminal klient. /help');
