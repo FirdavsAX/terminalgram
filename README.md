@@ -70,28 +70,35 @@ Hech qanday `api_id`/`api_hash` kerak emas. Sessiya faqat telefoningizda saqlana
 
 > `api_id`/`api_hash` ni **hech qachon** kodga yoki commitga yozmang: Telegram ochiq joyga chiqqan kalitni bloklaydi (`API_ID_PUBLISHED_FLOOD`) va ilova hamma uchun ishlamay qoladi.
 
-Keystore yaratish (JDK yoki Android Studio kerak; `keytool` parol so'raydi):
+Keystore yaratish — Java o'rnatmasdan, brauzerda (GitHub Codespaces, bepul):
 
-```powershell
-keytool -genkeypair -v -keystore terminalgram.jks -alias terminalgram -keyalg RSA -keysize 4096 -validity 10000
-```
+1. Repo sahifasida **Code → Codespaces → Create codespace on main**. Brauzerda VS Code ochiladi.
+2. Pastdagi **Terminal** ga kiriting (fayllar repodan tashqarida, `~` da yaratiladi):
+   ```bash
+   cd ~
+   java -version || (sudo apt-get update && sudo apt-get install -y openjdk-21-jdk-headless)
+   keytool -genkeypair -keystore terminalgram.jks -storetype PKCS12 -alias terminalgram -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=terminalgram"
+   ```
+   Parol ikki marta so'raladi (kamida 6 belgi). Bu `ANDROID_KEYSTORE_PASSWORD` va `ANDROID_KEY_PASSWORD` (ikkalasi bir xil).
+3. Base64 ga o'tkazib, ochish:
+   ```bash
+   base64 -w0 terminalgram.jks > keystore.b64 && code keystore.b64
+   ```
+   Ochilgan matnni to'liq nusxalang (Ctrl+A, Ctrl+C) va `ANDROID_KEYSTORE_BASE64` secretiga qo'ying. Shu matn va parolni parol menejeringizda ham saqlang: bu keystore'ning zaxira nusxasi. Yo'qolsa, yangi versiyalar eski ilova ustiga o'rnatilmaydi.
+4. Tozalash: `rm ~/terminalgram.jks ~/keystore.b64`, so'ng **github.com/codespaces** da codespace'ni o'chiring (⋯ → Delete).
 
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("terminalgram.jks")) | Set-Clipboard
-```
-
-Ikkinchi buyruq base64 ni clipboardga ko'chiradi: uni `ANDROID_KEYSTORE_BASE64` ga qo'ying. `terminalgram.jks` va parolni xavfsiz joyda saqlang: yo'qolsa, yangi versiyalar eski ilova ustiga o'rnatilmaydi.
+Kompyuterda JDK bo'lsa, xuddi shu `keytool` buyrug'ini lokal ishlatish ham mumkin.
 
 ### 2. Reliz
 
-`package.json` dagi `version` ni oshiring, so'ng tag qo'ying:
+`package.json` dagi `version` ni oshiring. So'ng brauzerda: **Releases → Draft a new release → Choose a tag** ga `v1.0.0` yozib **Create new tag**, keyin **Publish release**. Yoki terminaldan:
 
 ```bash
 git tag v1.0.0
 git push origin v1.0.0
 ```
 
-GitHub Actions imzolangan APK yig'ib, **Releases** ga chiqaradi. `main` ga har bir push esa sinov uchun APK ni **Actions → Build APK → Artifacts** ga qo'yadi.
+GitHub Actions bir necha daqiqada imzolangan APK ni yig'ib, o'sha release sahifasiga qo'shadi. `main` ga har bir push esa sinov uchun APK ni **Actions → Build APK → Artifacts** ga qo'yadi.
 
 ### Kompyuterda yig'ish
 

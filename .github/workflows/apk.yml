@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  release:
+    types: [published] # release created on the GitHub website
+
+# A release made on the website also pushes its tag: run only once per ref.
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -83,7 +90,11 @@ jobs:
             echo "::error::Release uchun ANDROID_KEYSTORE_* va TG_API_* secretlari kerak."
             exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" "$APK" --title "terminalgram $APP_VERSION_NAME" --generate-notes
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$APK" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$APK" --title "terminalgram $APP_VERSION_NAME" --generate-notes
+          fi
 
       - name: Cleanup
         if: always()
