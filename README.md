@@ -1,6 +1,6 @@
 # terminalgram
 
-Terminal-style Telegram client for Android. Chats and messages as plain text, driven by commands. No pictures, no animations, no noise.
+Terminal-style Telegram client for Android and desktop (Windows; macOS/Linux experimental). Chats and messages as plain text, driven by commands. No pictures, no animations, no noise.
 
 > Unofficial. Not affiliated with or endorsed by Telegram. You use your own Telegram API credentials.
 
@@ -53,6 +53,53 @@ Xabarni **bosing** — ostida `↩ javob` / `✕ o'chirish` tugmalari chiqadi. O
 
 Hech qanday `api_id`/`api_hash` kerak emas. Sessiya faqat telefoningizda saqlanadi va zaxira nusxaga tushmaydi. Telegram'da **Sozlamalar → Qurilmalar** bo'limida `terminalgram` ko'rinadi; istalgan payt u yerdan chiqarib yuborishingiz mumkin.
 
+## Desktop (Windows, macOS, Linux)
+
+Xuddi shu `www/` ilovasi [Electron](https://www.electronjs.org) oynasida ishlaydi. Desktop qismi `desktop/` papkasida, umumiy kod (`src/`, `build.mjs`) bitta.
+
+### O'rnatish
+
+[Releases](https://github.com/FirdavsAX/terminalgram/releases/latest) sahifasidan:
+
+| Fayl | Nima |
+| --- | --- |
+| `terminalgram-X.Y.Z-setup.exe` | Windows installer (administrator huquqi shart emas) |
+| `terminalgram-X.Y.Z-portable.exe` | Windows, o'rnatmasdan ishga tushadi |
+| `terminalgram-X.Y.Z-mac-arm64.dmg` / `-mac-x64.dmg` | macOS (tajribaviy) |
+| `terminalgram-X.Y.Z-linux-x86_64.AppImage` | Linux (tajribaviy) |
+
+Fayllar imzolanmagan:
+
+- **Windows**: "Windows protected your PC" oynasi chiqadi → **More info → Run anyway**.
+- **macOS**: Finder'da ilovani o'ng tugma → **Open**. "Damaged" desa: `xattr -dr com.apple.quarantine /Applications/terminalgram.app`.
+- **Linux**: `chmod +x terminalgram-*.AppImage && ./terminalgram-*.AppImage`.
+
+Klaviatura: kursor doim kirish maydonida, **Enter** yuboradi, **↑/↓** oldingi buyruqlar (faqat xotirada, diskka yozilmaydi; telefon, kod va parol javoblari tarixga tushmaydi).
+
+Sessiya operatsion tizim kalitlar ombori bilan shifrlanadi (Windows DPAPI, macOS Keychain, Linux libsecret/kwallet) va `secure-store.json` faylida turadi:
+
+- Windows: `%APPDATA%\terminalgram\`
+- macOS: `~/Library/Application Support/terminalgram/`
+- Linux: `~/.config/terminalgram/`
+
+Linux'da kalitlar ombori bo'lmasa sessiya saqlanmaydi va har safar qaytadan kirasiz (ilova buni ogohlantiradi). Ilova faqat bitta nusxada ochiladi.
+
+### Kompyuterda ishga tushirish
+
+Kerak: Node.js 24+.
+
+```bash
+npm ci
+npm run build          # www/app.js (TG_API_ID/TG_API_HASH berilmasa ilova api_id so'raydi)
+cd desktop
+npm ci
+npm start              # Electron oynasi
+```
+
+Installer yig'ish (shu OS uchun): `cd desktop && npm run dist`. Natija `desktop/dist/` da. Windows'da repo qisqa yo'lda bo'lsin (masalan `C:\src\terminalgram`): NSIS 260 belgidan uzun yo'llarni ocholmaydi.
+
+CI: `.github/workflows/desktop.yml` `v*` teg va qo'lda **Run workflow** da Windows, macOS, Linux uchun yig'adi va **Artifacts** ga qo'yadi. Tegda fayllarni o'sha tegdagi Release'ga qo'shadi. Release'ni `apk.yml` yaratadi, desktop workflow uni 30 daqiqagacha kutadi va o'zi yaratmaydi, shuning uchun ikkala workflow to'qnashmaydi.
+
 ## Reliz chiqarish (loyiha egasi uchun)
 
 ### 1. Bir martalik sozlash: GitHub Secrets
@@ -98,7 +145,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-GitHub Actions bir necha daqiqada imzolangan APK ni yig'ib, o'sha release sahifasiga qo'shadi. `main` ga har bir push esa sinov uchun APK ni **Actions → Build APK → Artifacts** ga qo'yadi.
+GitHub Actions bir necha daqiqada imzolangan APK ni, so'ng desktop fayllarini (`.exe`, `.dmg`, `.AppImage`) yig'ib, o'sha release sahifasiga qo'shadi. `main` ga har bir push esa sinov uchun APK ni **Actions → Build APK → Artifacts** ga qo'yadi.
 
 ### Kompyuterda yig'ish
 
@@ -125,6 +172,7 @@ src/shim.js     brauzer uchun Buffer/process
 www/index.html  interfeys
 build.mjs       esbuild sozlamasi
 android/        Capacitor Android loyihasi
+desktop/        Electron: main.js (oyna, shifrlangan saqlash), preload.js, electron-builder sozlamasi
 ```
 
 ## Xavfsizlik
@@ -132,6 +180,7 @@ android/        Capacitor Android loyihasi
 - Reliz APK dagi ilova kaliti (`api_id`/`api_hash`) build paytida GitHub Secrets dan qo'shiladi va repoda saqlanmaydi. Kalit hech kimning akkauntiga kirish bermaydi: har bir foydalanuvchi sessiyasi faqat o'z telefonida.
 - Kalitsiz yig'ilgan versiyada foydalanuvchi kiritgan `api_id`/`api_hash` faqat muvaffaqiyatli logindan keyin saqlanadi.
 - Release APK keystore bilan imzolanadi; keystore va parollar ham faqat GitHub Secrets da.
+- Desktop'da sessiya OS kalitlar ombori bilan shifrlanadi (Electron `safeStorage`). Sahifada Node.js yo'q (`contextIsolation`, `sandbox`), boshqa saytga o'tish va yangi oyna ochish bloklangan.
 - Android zaxira nusxasi (`allowBackup`, cloud backup, device transfer) o'chirilgan: sessiya boshqa qurilmaga ko'chmaydi.
 - `index.html` da qat'iy Content-Security-Policy: skriptlar faqat ilovaning o'zidan, tarmoq faqat `wss://*.web.telegram.org` ga.
 - Barcha matn `textContent` orqali chiqariladi (HTML injection yo'q).
@@ -147,4 +196,4 @@ android/        Capacitor Android loyihasi
 
 [Apache License 2.0](LICENSE).
 
-Foydalanilgan kutubxonalar: [GramJS](https://github.com/gram-js/gramjs) (MIT), [Capacitor](https://capacitorjs.com) (MIT).
+Foydalanilgan kutubxonalar: [GramJS](https://github.com/gram-js/gramjs) (MIT), [Capacitor](https://capacitorjs.com) (MIT), [Electron](https://www.electronjs.org) (MIT).

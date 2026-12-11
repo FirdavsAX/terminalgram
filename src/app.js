@@ -263,6 +263,7 @@ async function main() {
   refreshStatus();
   term.acc(`terminalgram ${VERSION}`);
   term.dim('Telegram terminal klient. /help');
+  if (!store.encrypted()) term.err("tizimda kalitlar ombori (keyring) yo'q: sessiya saqlanmaydi, har safar qaytadan kirasiz");
 
   const creds = BUILT_IN || store.getCreds() || await askCreds();
   if (!store.getSession()) term.dim('Kirish: telefon raqamingiz va Telegram yuborgan kod.');
@@ -272,7 +273,8 @@ async function main() {
     connectionRetries: 5,
     useWSS: true,
     deviceModel: 'terminalgram',
-    systemVersion: (navigator.userAgent.match(/Android [\d.]+/) || ['web'])[0],
+    systemVersion: (window.terminalgramDesktop && window.terminalgramDesktop.system)
+      || (navigator.userAgent.match(/Android [\d.]+/) || ['web'])[0],
     appVersion: VERSION,
     baseLogger: logger,
   });

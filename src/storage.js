@@ -1,10 +1,21 @@
-// Local key/value storage. On Android this is the app-private WebView storage;
-// android:allowBackup="false" keeps it out of adb / cloud backups.
+// Local key/value storage.
+// - Android: the app-private WebView localStorage; android:allowBackup="false"
+//   keeps it out of adb / cloud backups.
+// - Desktop (Electron): window.terminalgramDesktop.store from desktop/preload.js,
+//   encrypted with the OS key store (DPAPI / Keychain / libsecret).
 const KEYS = { apiId: 'tg_api_id', apiHash: 'tg_api_hash', session: 'tg_session' };
 
-function get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }
-function set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } }
-function del(k) { try { localStorage.removeItem(k); } catch { /* storage unavailable */ } }
+const desktop = typeof window !== 'undefined' && window.terminalgramDesktop && window.terminalgramDesktop.store;
+
+function get(k) {
+  try { return (desktop ? desktop.get(k) : localStorage.getItem(k)) || ''; } catch { return ''; }
+}
+function set(k, v) {
+  try { if (desktop) desktop.set(k, v); else localStorage.setItem(k, v); } catch { /* storage unavailable */ }
+}
+function del(k) {
+  try { if (desktop) desktop.del(k); else localStorage.removeItem(k); } catch { /* storage unavailable */ }
+}
 
 export const store = {
   getCreds() {
@@ -17,6 +28,11 @@ export const store = {
   saveSession: (s) => set(KEYS.session, s),
   clearSession: () => del(KEYS.session),
   clearAll() { Object.values(KEYS).forEach(del); },
+  /** Desktop only: false when the OS has no secure key store (e.g. Linux without a keyring). */
+  encrypted() {
+    if (!desktop) return true;
+    try { return !!desktop.info().encrypted; } catch { return false; }
+  },
 };
 
 export const isValidApiId = (n) => Number.isInteger(n) && n > 0;
