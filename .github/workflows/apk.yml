@@ -3,20 +3,99 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ['v*']
+  release:
+    types: [published] # release created on the GitHub website
+
+# A release made on the website also pushes its tag: run only once per ref.
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # needed only to publish a GitHub Release for v* tags
+    env:
+      # Telegram API key for the whole app (my.telegram.org). Empty -> users enter their own.
+      TG_API_ID: ${{ secrets.TG_API_ID }}
+      TG_API_HASH: ${{ secrets.TG_API_HASH }}
+      # Release signing. Empty -> debug APK only.
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
+
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            name="${GITHUB_REF_NAME#v}"
+          else
+            name="$(node -p "require('./package.json').version")-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "APP_VERSION_NAME=$name" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "version: $name ($GITHUB_RUN_NUMBER)"
+
+      - name: Keystore
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "SIGNED=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret yo'q: faqat debug APK yig'iladi."
+          fi
+          [ -n "$TG_API_ID" ] || echo "::warning::TG_API_ID secret yo'q: foydalanuvchi o'z api_id sini kiritishi kerak bo'ladi."
+
       - run: npm ci
       - run: npm run build
       - run: npx cap sync android
-      - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug
+
+      - name: Gradle
+        run: |
+          chmod +x android/gradlew
+          cd android
+          if [ "$SIGNED" = 1 ]; then
+            ./gradlew assembleRelease
+            src=app/build/outputs/apk/release/app-release.apk
+          else
+            ./gradlew assembleDebug
+            src=app/build/outputs/apk/debug/app-debug.apk
+          fi
+          cp "$src" "$GITHUB_WORKSPACE/terminalgram-$APP_VERSION_NAME.apk"
+          echo "APK=terminalgram-$APP_VERSION_NAME.apk" >> "$GITHUB_ENV"
+
       - uses: actions/upload-artifact@v4
         with:
           name: terminalgram-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APK }}
+
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$SIGNED" != 1 ] || [ -z "$TG_API_ID" ]; then
+            echo "::error::Release uchun ANDROID_KEYSTORE_* va TG_API_* secretlari kerak."
+            exit 1
+          fi
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$APK" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$APK" --title "terminalgram $APP_VERSION_NAME" --generate-notes
+          fi
+
+      - name: Cleanup
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"

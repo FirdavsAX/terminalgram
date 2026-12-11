@@ -40,28 +40,69 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 | `/back` | chatdan chiqish |
 | `/clear` | ekranni tozalash |
 | `/logout` | akkauntdan chiqish |
-| `/reset` | `api_id`, `api_hash` va sessiyani o'chirish |
+| `/reset` | sessiyani o'chirib, qaytadan kirish |
 | `/help` | yordam |
 
 Xabarni **bosing** — ostida `↩ javob` / `✕ o'chirish` tugmalari chiqadi. O'chirishda tasdiq so'raladi: `ha` — hamma uchun, `men` — faqat sizda.
 
-## Boshlash
+## O'rnatish (foydalanuvchilar uchun)
 
-1. [my.telegram.org](https://my.telegram.org) da **API development tools** bo'limidan `api_id` va `api_hash` oling.
-2. APK ni o'rnating (pastga qarang).
-3. Birinchi ishga tushishda `api_id`, `api_hash`, so'ng telefon raqam va Telegram kodini kiriting.
+1. [Releases](https://github.com/FirdavsAX/terminalgram/releases/latest) sahifasidan `terminalgram-X.Y.Z.apk` ni yuklab oling.
+2. Telefonda o'rnating (kerak bo'lsa "noma'lum manbalardan o'rnatish" ga ruxsat bering).
+3. Telefon raqamingizni va Telegram yuborgan kodni kiriting. 2FA yoqilgan bo'lsa, parolni ham.
 
-`api_id`, `api_hash` va sessiya faqat telefon xotirasida saqlanadi. Sessiya akkauntingizga to'liq kirish beradi: uni hech kimga bermang.
+Hech qanday `api_id`/`api_hash` kerak emas. Sessiya faqat telefoningizda saqlanadi va zaxira nusxaga tushmaydi. Telegram'da **Sozlamalar → Qurilmalar** bo'limida `terminalgram` ko'rinadi; istalgan payt u yerdan chiqarib yuborishingiz mumkin.
 
-## APK yig'ish
+## Reliz chiqarish (loyiha egasi uchun)
 
-### GitHub Actions orqali
+### 1. Bir martalik sozlash: GitHub Secrets
 
-**Actions** > **Build APK** > **Run workflow**. Tugagach `terminalgram-apk` artifactidan `app-debug.apk` ni yuklab oling.
+**Settings → Secrets and variables → Actions → New repository secret**:
 
-### Kompyuterda
+| Secret | Qiymati |
+| --- | --- |
+| `TG_API_ID` | [my.telegram.org](https://my.telegram.org) → API development tools dagi `api_id` |
+| `TG_API_HASH` | o'sha yerdagi `api_hash` |
+| `ANDROID_KEYSTORE_BASE64` | keystore faylining base64 ko'rinishi (pastga qarang) |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore paroli |
+| `ANDROID_KEY_ALIAS` | `terminalgram` |
+| `ANDROID_KEY_PASSWORD` | kalit paroli (odatda keystore paroli bilan bir xil) |
 
-Kerak: Node.js 24+, JDK 21, Android SDK.
+> `api_id`/`api_hash` ni **hech qachon** kodga yoki commitga yozmang: Telegram ochiq joyga chiqqan kalitni bloklaydi (`API_ID_PUBLISHED_FLOOD`) va ilova hamma uchun ishlamay qoladi.
+
+Keystore yaratish — Java o'rnatmasdan, brauzerda (GitHub Codespaces, bepul):
+
+1. Repo sahifasida **Code → Codespaces → Create codespace on main**. Brauzerda VS Code ochiladi.
+2. Pastdagi **Terminal** ga kiriting (fayllar repodan tashqarida, `~` da yaratiladi):
+   ```bash
+   cd ~
+   java -version || (sudo apt-get update && sudo apt-get install -y openjdk-21-jdk-headless)
+   keytool -genkeypair -keystore terminalgram.jks -storetype PKCS12 -alias terminalgram -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=terminalgram"
+   ```
+   Parol ikki marta so'raladi (kamida 6 belgi). Bu `ANDROID_KEYSTORE_PASSWORD` va `ANDROID_KEY_PASSWORD` (ikkalasi bir xil).
+3. Base64 ga o'tkazib, ochish:
+   ```bash
+   base64 -w0 terminalgram.jks > keystore.b64 && code keystore.b64
+   ```
+   Ochilgan matnni to'liq nusxalang (Ctrl+A, Ctrl+C) va `ANDROID_KEYSTORE_BASE64` secretiga qo'ying. Shu matn va parolni parol menejeringizda ham saqlang: bu keystore'ning zaxira nusxasi. Yo'qolsa, yangi versiyalar eski ilova ustiga o'rnatilmaydi.
+4. Tozalash: `rm ~/terminalgram.jks ~/keystore.b64`, so'ng **github.com/codespaces** da codespace'ni o'chiring (⋯ → Delete).
+
+Kompyuterda JDK bo'lsa, xuddi shu `keytool` buyrug'ini lokal ishlatish ham mumkin.
+
+### 2. Reliz
+
+`package.json` dagi `version` ni oshiring. So'ng brauzerda: **Releases → Draft a new release → Choose a tag** ga `v1.0.0` yozib **Create new tag**, keyin **Publish release**. Yoki terminaldan:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+GitHub Actions bir necha daqiqada imzolangan APK ni yig'ib, o'sha release sahifasiga qo'shadi. `main` ga har bir push esa sinov uchun APK ni **Actions → Build APK → Artifacts** ga qo'yadi.
+
+### Kompyuterda yig'ish
+
+Kerak: Node.js 24+, JDK 21, Android SDK. `TG_API_ID`/`TG_API_HASH` muhit o'zgaruvchilari berilmasa, ilova foydalanuvchidan o'z `api_id`/`api_hash` sini so'raydi.
 
 ```bash
 npm ci
@@ -88,7 +129,9 @@ android/        Capacitor Android loyihasi
 
 ## Xavfsizlik
 
-- `api_id`/`api_hash` faqat muvaffaqiyatli logindan keyin saqlanadi; noto'g'ri kalitlar qotib qolmaydi, `/reset` bilan tozalanadi.
+- Reliz APK dagi ilova kaliti (`api_id`/`api_hash`) build paytida GitHub Secrets dan qo'shiladi va repoda saqlanmaydi. Kalit hech kimning akkauntiga kirish bermaydi: har bir foydalanuvchi sessiyasi faqat o'z telefonida.
+- Kalitsiz yig'ilgan versiyada foydalanuvchi kiritgan `api_id`/`api_hash` faqat muvaffaqiyatli logindan keyin saqlanadi.
+- Release APK keystore bilan imzolanadi; keystore va parollar ham faqat GitHub Secrets da.
 - Android zaxira nusxasi (`allowBackup`, cloud backup, device transfer) o'chirilgan: sessiya boshqa qurilmaga ko'chmaydi.
 - `index.html` da qat'iy Content-Security-Policy: skriptlar faqat ilovaning o'zidan, tarmoq faqat `wss://*.web.telegram.org` ga.
 - Barcha matn `textContent` orqali chiqariladi (HTML injection yo'q).
