@@ -34,10 +34,16 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 | `/open N` | N-chatni ochish |
 | `/send matn` | yuborish (oddiy matn ham yuboriladi) |
 | `/reply ID matn` | `#ID` xabarga javob |
+| `/delete [ID...]` | xabarni o'chirish (ID siz — oxirgi xabaringiz) |
 | `/search so'z` | ochiq chatda qidirish |
 | `/more` | eskiroq xabarlar |
-| `/logout` | chiqish |
+| `/back` | chatdan chiqish |
+| `/clear` | ekranni tozalash |
+| `/logout` | akkauntdan chiqish |
+| `/reset` | `api_id`, `api_hash` va sessiyani o'chirish |
 | `/help` | yordam |
+
+Xabarni **bosing** — ostida `↩ javob` / `✕ o'chirish` tugmalari chiqadi. O'chirishda tasdiq so'raladi: `ha` — hamma uchun, `men` — faqat sizda.
 
 ## Boshlash
 
@@ -55,7 +61,7 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 
 ### Kompyuterda
 
-Kerak: Node.js 20+, JDK 21, Android SDK.
+Kerak: Node.js 22+, JDK 21, Android SDK.
 
 ```bash
 npm ci
@@ -65,12 +71,15 @@ cd android && ./gradlew assembleDebug
 # android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Brauzerda sinash uchun `npm run build` dan so'ng `www/index.html` ni oching.
+Ilova faqat Android APK sifatida ishlaydi: `www/` dagi interfeys Capacitor orqali APK ichiga joylanadi va telefonda lokal ochiladi, hech qanday web server yoki sayt yo'q.
 
 ## Tuzilishi
 
 ```
-src/app.js      ilova mantiqi va buyruqlar
+src/app.js      login va buyruqlar
+src/term.js     terminal interfeysi (chiqish, prompt, kiritish)
+src/format.js   vaqt, ism va xabar formatlash
+src/storage.js  kalitlar va sessiyani saqlash
 src/shim.js     brauzer uchun Buffer/process
 www/index.html  interfeys
 build.mjs       esbuild sozlamasi
@@ -79,8 +88,17 @@ android/        Capacitor Android loyihasi
 
 ## Xavfsizlik
 
+- `api_id`/`api_hash` faqat muvaffaqiyatli logindan keyin saqlanadi; noto'g'ri kalitlar qotib qolmaydi, `/reset` bilan tozalanadi.
+- Android zaxira nusxasi (`allowBackup`, cloud backup, device transfer) o'chirilgan: sessiya boshqa qurilmaga ko'chmaydi.
+- `index.html` da qat'iy Content-Security-Policy: skriptlar faqat ilovaning o'zidan, tarmoq faqat `wss://*.web.telegram.org` ga.
+- Barcha matn `textContent` orqali chiqariladi (HTML injection yo'q).
+
 - Telegram akkaunti uchun xavfli ma'lumotlar (`api_hash`, sessiya) repoga tushmasligi kerak. Ularni kodga yozmang.
 - Telegram API qoidalariga rioya qiling: ommaviy xabar tarqatish yoki avtomatik spam akkauntni cheklatishi mumkin.
+
+## Muammolar
+
+**`uq.default.type is not a function`** (api_hash kiritilgandan keyin): `build.mjs` `os` modulini bo'sh obyekt bilan almashtirgan edi, GramJS esa `os.type()` ni chaqiradi. Endi `os` → `os-browserify/browser`. Agar eski versiyada kalitlar saqlanib qolgan bo'lsa, yangi APK da `/reset` qiling.
 
 ## Litsenziya
 
