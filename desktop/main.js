@@ -1,0 +1,162 @@
+// terminalgram desktop: an Electron window around the same www/ app as Android.
+// The page has no Node access (contextIsolation + sandbox); the only bridge is
+// preload.js, which exposes an encrypted key/value store (safeStorage).
+const { app, BrowserWindow, Menu, ipcMain, net, protocol, safeStorage, session, shell } = require('electron');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { pathToFileURL } = require('url');
+
+const SCHEME = 'app';
+const HOST = 'terminalgram';
+const WWW = app.isPackaged ? path.join(process.resourcesPath, 'www') : path.join(__dirname, '..', 'www');
+
+// Serve www/ from app://terminalgram/ instead of file:// (a real origin, 'self' in CSP works).
+protocol.registerSchemesAsPrivileged([
+  { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
+
+// ---------- encrypted storage ----------
+// Values are encrypted with the OS key store (Windows DPAPI, macOS Keychain,
+// Linux libsecret/kwallet) and kept in <userData>/secure-store.json.
+const STORE_KEYS = new Set(['tg_api_id', 'tg_api_hash', 'tg_session']);
+let storeFile = '';
+let cache = null;
+
+function encryptionStrong() {
+  if (!safeStorage.isEncryptionAvailable()) return false;
+  // On Linux without a keyring Chromium falls back to a hard-coded key.
+  if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text') return false;
+  return true;
+}
+
+function load() {
+  if (cache) return cache;
+  cache = {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(storeFile, 'utf8'));
+    for (const [k, v] of Object.entries(raw)) {
+      if (!STORE_KEYS.has(k) || typeof v !== 'string') continue;
+      try { cache[k] = safeStorage.decryptString(Buffer.from(v, 'base64')); } catch { /* unreadable: drop */ }
+    }
+  } catch { /* no file yet */ }
+  return cache;
+}
+
+function persist() {
+  const out = {};
+  for (const [k, v] of Object.entries(cache)) out[k] = safeStorage.encryptString(v).toString('base64');
+  const tmp = storeFile + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 });
+  fs.renameSync(tmp, storeFile);
+}
+
+function fromApp(e) {
+  // URL.origin is "null" for custom schemes, so compare scheme + host.
+  try { const u = new URL(e.senderFrame.url); return u.protocol === `${SCHEME}:` && u.host === HOST; } catch { return false; }
+}
+
+ipcMain.on('store:get', (e, k) => {
+  e.returnValue = fromApp(e) && STORE_KEYS.has(k) ? (load()[k] || '') : '';
+});
+// sendSync: the first assignment to e.returnValue is the reply, so assign once.
+ipcMain.on('store:set', (e, k, v) => {
+  let ok = false;
+  if (fromApp(e) && STORE_KEYS.has(k) && typeof v === 'string' && encryptionStrong()) {
+    load()[k] = v;
+    try { persist(); ok = true; } catch { /* disk error */ }
+  }
+  e.returnValue = ok;
+});
+ipcMain.on('store:del', (e, k) => {
+  let ok = false;
+  if (fromApp(e) && STORE_KEYS.has(k)) {
+    delete load()[k];
+    try { persist(); ok = true; } catch { /* disk error */ }
+  }
+  e.returnValue = ok;
+});
+ipcMain.on('store:info', (e) => {
+  e.returnValue = { encrypted: encryptionStrong() };
+});
+
+// ---------- window ----------
+function systemName() {
+  const p = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' }[process.platform] || process.platform;
+  return `${p} ${os.release()}`;
+}
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 900,
+    height: 720,
+    minWidth: 420,
+    minHeight: 400,
+    backgroundColor: '#0c0c0c',
+    title: 'terminalgram',
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webviewTag: false,
+      spellcheck: false,
+      additionalArguments: [`--tg-system=${systemName()}`],
+    },
+  });
+  win.once('ready-to-show', () => win.show());
+
+  // Never navigate away from the app or open new windows inside it.
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith(`${SCHEME}://${HOST}/`)) e.preventDefault();
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  win.loadURL(`${SCHEME}://${HOST}/index.html`);
+  return win;
+}
+
+function buildMenu() {
+  if (process.platform !== 'darwin') { Menu.setApplicationMenu(null); return; }
+  // macOS needs an app/edit menu for Cmd+Q, Cmd+C/V etc.
+  Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
+}
+
+// One instance only: two clients on the same session would fight (AUTH_KEY_DUPLICATED).
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const [w] = BrowserWindow.getAllWindows();
+    if (w) { if (w.isMinimized()) w.restore(); w.focus(); }
+  });
+
+  app.whenReady().then(() => {
+    storeFile = path.join(app.getPath('userData'), 'secure-store.json');
+
+    protocol.handle(SCHEME, (req) => {
+      const u = new URL(req.url);
+      const rel = path.normalize(decodeURIComponent(u.pathname)).replace(/^([/\\])+/, '');
+      const file = path.join(WWW, rel);
+      if (u.host !== HOST || !file.startsWith(WWW + path.sep) || !fs.existsSync(file)) {
+        return new Response('not found', { status: 404 });
+      }
+      return net.fetch(pathToFileURL(file).toString());
+    });
+
+    // No camera, mic, notifications, etc.
+    session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+    session.defaultSession.setPermissionCheckHandler(() => false);
+
+    buildMenu();
+    createWindow();
+    app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+  });
+
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+}

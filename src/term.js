@@ -9,6 +9,17 @@ let lastDay = '';     // last printed day separator
 let onAction = null;  // (action, id) => void, set by onMessageAction()
 let openBar = null;   // currently shown action bar under a message
 
+// Command history (↑/↓), in memory only: never stored, never includes ask() answers.
+const HISTORY_MAX = 100;
+const history = [];
+let histPos = 0;      // history.length = "new line"
+let draft = '';       // what was typed before browsing history
+
+// Desktop / mouse devices: keep the cursor in the input. Not on touch phones,
+// where focusing would pop the on-screen keyboard.
+const finePointer = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+const keepFocus = () => { if (finePointer) inp.focus(); };
+
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -123,17 +134,51 @@ export const term = {
       e.preventDefault();
       const v = inp.value.trim();
       inp.value = '';
+      keepFocus();
       if (pending) {
         const r = pending; pending = null;
         inp.type = 'text'; inp.inputMode = 'text';
         r(v);
         return;
       }
-      if (v) onCommand(v);
+      if (v) {
+        if (history[history.length - 1] !== v) history.push(v);
+        if (history.length > HISTORY_MAX) history.shift();
+        histPos = history.length; draft = '';
+        onCommand(v);
+      }
     });
     document.querySelectorAll('[data-cmd]').forEach((b) => b.addEventListener('click', () => {
       if (pending) { inp.focus(); return; }
       onCommand(b.getAttribute('data-cmd'));
+      keepFocus();
     }));
+
+    // ↑/↓: previous commands (not while answering a prompt such as phone, code or password).
+    inp.addEventListener('keydown', (e) => {
+      if (pending || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      if (!history.length) return;
+      e.preventDefault();
+      if (histPos === history.length) draft = inp.value;
+      histPos = e.key === 'ArrowUp' ? Math.max(0, histPos - 1) : Math.min(history.length, histPos + 1);
+      const t = histPos === history.length ? draft : history[histPos];
+      inp.value = t;
+      inp.setSelectionRange(t.length, t.length);
+    });
+
+    if (finePointer) {
+      // Typing anywhere goes to the input; clicks that are not text selection return focus to it.
+      document.addEventListener('keydown', (e) => {
+        if (e.target === inp || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key.length === 1 || e.key === 'Backspace') inp.focus();
+      });
+      document.addEventListener('click', (e) => {
+        if (e.target.closest('.acts')) return;
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed) inp.focus();
+      });
+      inp.focus();
+    }
   },
 };
