@@ -1,0 +1,7 @@
+{
+  "appId": "dev.firdavsax.terminalgram",
+  "appName": "terminalgram",
+  "webDir": "www",
+  "backgroundColor": "#0c0c0c",
+  "android": { "allowMixedContent": false }
+}
