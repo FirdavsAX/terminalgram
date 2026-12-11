@@ -61,7 +61,7 @@ Xabarni **bosing** — ostida `↩ javob` / `✕ o'chirish` tugmalari chiqadi. O
 
 ### Kompyuterda
 
-Kerak: Node.js 22+, JDK 21, Android SDK.
+Kerak: Node.js 24+, JDK 21, Android SDK.
 
 ```bash
 npm ci
