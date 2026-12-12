@@ -34,7 +34,8 @@ const st = {
   shown: new Set(),
   day: '',
 };
-const persist = () => { try { saveState({ dialogs: st.dialogs, chat: st.chat }); } catch { /* not critical */ } };
+// Quoted-message snippets stay in memory only: state.json holds chat names and ids, never message text.
+const persist = () => { try { saveState({ dialogs: st.dialogs, chat: st.chat && { ...st.chat, info: {} } }); } catch { /* not critical */ } };
 
 // ---------- short message numbers ----------
 const numOf = (id) => (st.chat ? st.chat.ids.indexOf(Number(id)) + 1 : 0);
@@ -149,7 +150,7 @@ function printDialogs(list) {
     print(d.unread ? bold(line) : line);
   }
   sep();
-  note(`${st.dialogs.reduce((a, d) => a + d.unread, 0)} unread / ${st.dialogs.length} chats`);
+  note(`${st.dialogs.reduce((a, d) => a + d.unread, 0)} ta o'qilmagan, ${st.dialogs.length} ta chat`);
 }
 
 /** Opens (selects) chat N of the last list; with `load` also fetches the last messages. */
@@ -172,6 +173,23 @@ async function entityOf() {
   const live = (await liveDialogs()).find((d) => sameId(d.id, st.chat.id));
   if (!live) throw new Error("chat topilmadi. davs -open N bilan qayta oching");
   return (st.entity = live.entity);
+}
+
+/** "3" -> 3; "ali" -> the one chat whose name contains it; "" -> the open chat. 0 when none (explains why). */
+async function resolveChat(arg) {
+  if (/^\d+$/.test(arg)) return parseInt(arg, 10);
+  if (!st.dialogs.length) await loadDialogs();
+  if (!arg) {
+    const i = st.chat ? st.dialogs.findIndex((d) => sameId(d.id, st.chat.id)) + 1 : 0;
+    if (!i) note(st.chat ? 'chat ro\'yxatda yo\'q. davs -chats' : 'davs -open N  yoki  davs -open ism');
+    return i;
+  }
+  const q = arg.toLowerCase();
+  const hits = st.dialogs.map((d, k) => ({ d, n: k + 1 })).filter(({ d }) => d.name.toLowerCase().includes(q));
+  if (hits.length === 1) return hits[0].n;
+  if (!hits.length) note(`"${clean(arg)}" nomli chat yo'q. davs -chats`);
+  else { note('bir nechta mos chat, raqamini yozing:'); hits.forEach(({ d, n }) => print(`  ${n} ${d.name}`)); }
+  return 0;
 }
 
 const needChat = () => { if (st.chat) return false; note('avval davs -open N'); return true; };
@@ -217,19 +235,62 @@ async function showMsgs(msgs) {
 }
 
 // ---------- sending ----------
+const MAX_MSG = 4096;
+
+/** Splits text into pieces Telegram accepts, preferring line and word boundaries. */
+export function chunks(text) {
+  const out = [];
+  let rest = text;
+  while (rest.length > MAX_MSG) {
+    let cut = rest.lastIndexOf('\n', MAX_MSG);
+    if (cut < MAX_MSG / 2) cut = rest.lastIndexOf(' ', MAX_MSG);
+    if (cut < MAX_MSG / 2) cut = MAX_MSG;
+    const c = rest.charCodeAt(cut - 1);
+    if (c >= 0xd800 && c <= 0xdbff) cut--;   // never cut a surrogate pair in half
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut).replace(/^\s+/, '');
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
+/** Text from stdin (echo Salom | davs -send 4), so that & | < > % need no quoting in cmd. */
+function readStdin() {
+  return new Promise((resolve) => {
+    let data = '';
+    let t;
+    const finish = () => { clearTimeout(t); process.stdin.pause(); resolve(data.replace(/\s+$/, '')); };
+    t = setTimeout(finish, 2500);
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', (c) => { data += c; clearTimeout(t); t = setTimeout(finish, 2500); });
+    process.stdin.on('end', finish);
+    process.stdin.on('error', finish);
+  });
+}
+
+const bodyOr = async (text) => (text || st.repl || process.stdin.isTTY ? text : readStdin());
+
 async function send(text, replyTo) {
   if (needChat() || !text) return;
   const client = await connect();
-  const m = await net(client.sendMessage(await entityOf(), { message: text, replyTo }));
-  await showMsgs([m]);
+  const entity = await entityOf();
+  if (!st.repl) note(`→ ${st.chat.name}`);   // one-shot calls show who gets the message
+  let reply = replyTo;
+  for (const part of chunks(text)) {
+    await showMsgs([await net(client.sendMessage(entity, { message: part, replyTo: reply }))]);
+    reply = undefined;
+  }
 }
 
 // ---------- download ----------
+const BIG_FILE = 300 * 1024 * 1024;
 const defaultDir = () => path.join(os.homedir(), 'Downloads', 'terminalgram');
 
 /** "3 5-7 #9 --dir D:\x" -> { nums, dir } */
 function parseDownloadArgs(arg) {
   let dir = '';
+  const yes = /(?:^|\s)(?:--yes|-y)(?=\s|$)/i.test(arg);
+  arg = arg.replace(/(?:^|\s)(?:--yes|-y)(?=\s|$)/gi, ' ');
   const rest = arg.replace(/(?:^|\s)(?:--dir|-o)\s+(?:"([^"]+)"|(\S+))/i, (_, a, b) => { dir = a || b; return ' '; });
   const nums = [];
   for (const t of rest.split(/[\s,]+/).filter(Boolean)) {
@@ -240,14 +301,14 @@ function parseDownloadArgs(arg) {
     if (b < a || b - a > 99) return { error: `noto'g'ri oraliq: ${t}` };
     for (let n = a; n <= b; n++) nums.push(n);
   }
-  return { nums: [...new Set(nums)], dir };
+  return { nums: [...new Set(nums)], dir, yes };
 }
 
 function uniquePath(dir, name) {
   const ext = path.extname(name);
   const stem = name.slice(0, name.length - ext.length);
   let p = path.join(dir, name);
-  for (let i = 1; fs.existsSync(p); i++) p = path.join(dir, `${stem} (${i})${ext}`);
+  for (let i = 1; fs.existsSync(p) || fs.existsSync(p + '.part'); i++) p = path.join(dir, `${stem} (${i})${ext}`);
   return p;
 }
 
@@ -285,8 +346,8 @@ async function downloadOne(client, m, no, dir) {
 
 async function download(arg) {
   if (needChat()) return;
-  const { nums, dir, error } = parseDownloadArgs(arg);
-  if (error || !nums.length) { note(error || 'davs -download N [N...] [--dir papka]   (masalan: -download 3  yoki  -download 3-5)'); return; }
+  const { nums, dir, yes, error } = parseDownloadArgs(arg);
+  if (error || !nums.length) { note(error || 'davs -download N [N...] [--dir papka] [-y]   (masalan: -download 3  yoki  -download 3-5)'); return; }
   const missing = nums.filter((n) => !idOf(n));
   if (missing.length) { note(`bunday raqamli xabar yo'q: ${missing.map((n) => '#' + n).join(' ')}`); return; }
   const target = dir ? path.resolve(dir) : path.join(defaultDir(), safeFileName(st.chat.name, 'chat'));
@@ -299,6 +360,10 @@ async function download(arg) {
     if (!m) { note(`#${nums[i]}: xabar topilmadi (o'chirilgan bo'lishi mumkin)`); continue; }
     const info = mediaInfo(m);
     if (!info || !info.canDownload) { note(`#${nums[i]}: yuklab olinadigan rasm/video/fayl yo'q`); continue; }
+    if (info.size > BIG_FILE && !yes) {
+      const sure = process.stdin.isTTY && (await ask(`#${nums[i]} ${info.kind} ${formatSize(info.size)}. Yuklansinmi? "ha" deb yozing (yoki -y)`)).toLowerCase() === 'ha';
+      if (!sure) { note(`#${nums[i]}: katta fayl o'tkazib yuborildi. Yuklash uchun: davs -download ${nums[i]} -y`); continue; }
+    }
     try { await downloadOne(client, m, nums[i], target); done++; } catch (e) { err(`  #${nums[i]}: ${errText(e)}`); }
   }
   note(`${done}/${nums.length} ta yuklandi: ${target}`);
@@ -310,9 +375,11 @@ export const COMMANDS = {
   chats: { help: "chatlar ro'yxati", async run() { await loadDialogs(); printDialogs(st.dialogs); } },
   unread: { help: "o'qilmaganlar", async run() { await loadDialogs(); printDialogs(st.dialogs.filter((d) => d.unread)); } },
   open: {
-    args: 'N', help: 'N-chatni ochish',
+    args: 'N | ism', help: 'N-chatni (yoki ismi bo\'yicha) ochish; argumentsiz: ochiq chatni yangilash',
     async run(arg) {
-      const d = await selectChat(parseInt(arg, 10));
+      const i = await resolveChat(arg);
+      if (!i) return;
+      const d = await selectChat(i);
       if (!d) return;
       sep(st.chat.name);
       const msgs = await net((await connect()).getMessages(st.entity, { limit: PAGE }));
@@ -325,8 +392,12 @@ export const COMMANDS = {
   send: {
     args: '[N] matn', help: 'yuborish: N bilan N-chatga, N siz ochiq chatga',
     async run(arg) {
-      const m = arg.match(/^(\d+)\s+([\s\S]+)$/);
+      const lit = arg.match(/^--\s+([\s\S]*)$/);          // "-send -- 2 dona": literal text to the open chat
+      if (lit) { await send(await bodyOr(lit[1])); return; }
+      const m = arg.match(/^(\d+)(?:\s+([\s\S]*))?$/);
       if (m) {
+        const body = await bodyOr(m[2] || '');
+        if (!body) { note('davs -send N matn'); return; }
         // Chat N: load its recent messages silently so #N numbers match what the user can see.
         if (!(await selectChat(parseInt(m[1], 10)))) return;
         const msgs = await net((await connect()).getMessages(st.entity, { limit: PAGE }));
@@ -334,8 +405,8 @@ export const COMMANDS = {
         track(quiet); quiet.forEach(remember); quiet.forEach((x) => st.shown.add(x.id));
         st.chat.oldest = quiet.length ? quiet[0].id : 0;
         quiet.forEach((x) => { if (x.out) st.chat.lastOwn = Math.max(st.chat.lastOwn, x.id); else st.chat.lastIn = Math.max(st.chat.lastIn, x.id); });
-        await send(m[2]);
-      } else await send(arg);
+        await send(body);
+      } else await send(await bodyOr(arg));
     },
   },
   reply: {
@@ -378,7 +449,7 @@ export const COMMANDS = {
     },
   },
   download: {
-    args: 'N... [--dir papka]', help: 'rasm/video/faylni #N bo\'yicha yuklab olish (N-M oraliq ham bo\'ladi)',
+    args: 'N... [--dir papka] [-y]', help: 'rasm/video/faylni #N bo\'yicha yuklab olish (N-M oraliq ham bo\'ladi)',
     run: (arg) => download(arg),
   },
   search: {

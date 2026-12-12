@@ -87,7 +87,10 @@ export function loadState() {
         info: c.info && typeof c.info === 'object' ? c.info : {},
         oldest: Number(c.oldest) || 0, lastIn: Number(c.lastIn) || 0, lastOwn: Number(c.lastOwn) || 0,
       } : null;
-    return { dialogs: Array.isArray(s.dialogs) ? s.dialogs : [], chat };
+    const dialogs = (Array.isArray(s.dialogs) ? s.dialogs : [])
+      .filter((d) => d && typeof d.id === 'string' && typeof d.name === 'string')
+      .map((d) => ({ id: d.id, name: d.name, unread: Number(d.unread) || 0, date: Number(d.date) || 0 }));
+    return { dialogs, chat };
   } catch { return empty; }
 }
 
@@ -117,8 +120,11 @@ export function acquireLock() {
       return;
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
-      const pid = parseInt(fs.readFileSync(LOCK, 'utf8'), 10);
-      if (pid && alive(pid)) throw new Error(`davs allaqachon ishlayapti (PID ${pid}). Bitta sessiyani ikki joyda ochib bo'lmaydi`);
+      let pid = 0; let age = Infinity;
+      try { pid = parseInt(fs.readFileSync(LOCK, 'utf8'), 10); age = Date.now() - fs.statSync(LOCK).mtimeMs; } catch { continue; }
+      // An empty file younger than 3 s is a lock being written by another davs right now.
+      if (!pid && age < 3000) throw new Error('davs hozirgina ishga tushmoqda. Bir soniyadan keyin qayta urinib ko\'ring');
+      if (pid && alive(pid)) throw new Error(`davs allaqachon ishlayapti (PID ${pid}). Bitta sessiyani ikki joyda ochib bo'lmaydi. Agar u ishlamayotgan bo'lsa, ${LOCK} faylini o'chiring`);
       try { fs.rmSync(LOCK, { force: true }); } catch { /* stale lock */ }
     }
   }
