@@ -108,12 +108,12 @@ export const term = {
 
   setPrompt(t) { prm.textContent = t; },
   prompt() { return prm.textContent; },
-  setStatus({ online, unread, chat, busy }) {
+  setStatus({ online, net, unread, chat, busy }) {
     stat.textContent = '';
     stat.append(
       el('span', online ? 'on' : 'off', online ? '●' : '○'),
       el('span', null, ' terminalgram'),
-      el('span', 'd', ` | ${online ? 'online' : 'offline'} | `),
+      el('span', 'd', ` | ${net || (online ? 'online' : 'offline')} | `),
       el('span', unread ? 'a' : 'd', `${unread} unread`),
       el('span', 'd', chat ? ` | ${chat}` : ''),
       el('span', 'd', busy ? ' | …' : ''),
