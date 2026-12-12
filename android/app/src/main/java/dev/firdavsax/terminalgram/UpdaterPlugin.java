@@ -35,6 +35,8 @@ public class UpdaterPlugin extends Plugin {
     private static final String ALLOWED = "https://github.com/FirdavsAX/terminalgram/releases/download/";
     private static final long MAX_SIZE = 200L * 1024 * 1024;
     private static final String FILE = "terminalgram-update.apk";
+    // Release download URLs are not the GitHub API, so they have no 60-requests-per-hour limit.
+    private static final String LATEST_JSON = "https://github.com/FirdavsAX/terminalgram/releases/latest/download/latest-android.json";
 
     private volatile boolean busy = false;
 
@@ -60,6 +62,55 @@ public class UpdaterPlugin extends Plugin {
         }
     }
 
+    /** Opens url, following redirects only within GitHub over https. Caller disconnects. */
+    private static HttpURLConnection open(String url, String accept) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(30000);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("Accept", accept);
+        c.getResponseCode();
+        URL end = c.getURL();
+        String host = end.getHost();
+        if (!"https".equals(end.getProtocol()) || !(host.equals("github.com") || host.endsWith(".githubusercontent.com"))) {
+            c.disconnect();
+            throw new Exception("kutilmagan manzil: " + host);
+        }
+        return c;
+    }
+
+    /** Reads latest-android.json of the latest release: { json } (null when that release has none). */
+    @PluginMethod
+    public void latest(PluginCall call) {
+        new Thread(() -> {
+            HttpURLConnection c = null;
+            try {
+                c = open(LATEST_JSON, "application/json");
+                int code = c.getResponseCode();
+                JSObject r = new JSObject();
+                if (code == 404) { r.put("json", null); call.resolve(r); return; }
+                if (code != 200) throw new Exception("GitHub javobi " + code);
+                StringBuilder sb = new StringBuilder();
+                try (InputStream in = c.getInputStream()) {
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        if (sb.length() + n > 16384) throw new Exception("yangilanish ma'lumoti juda katta");
+                        sb.append(new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                }
+                r.put("json", sb.toString());
+                call.resolve(r);
+            } catch (java.io.IOException e) {
+                call.reject("GitHub'ga ulanib bo'lmadi. Internetni tekshiring");
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "tekshirib bo'lmadi");
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }).start();
+    }
+
     /** { url, size, sha256 } -> downloads to the app cache, checks size and SHA-256. Emits "progress". */
     @PluginMethod
     public void download(PluginCall call) {
@@ -76,19 +127,9 @@ public class UpdaterPlugin extends Plugin {
             File part = new File(out.getPath() + ".part");
             HttpURLConnection c = null;
             try {
-                c = (HttpURLConnection) new URL(url).openConnection();
-                c.setConnectTimeout(20000);
-                c.setReadTimeout(30000);
-                c.setInstanceFollowRedirects(true);
-                c.setRequestProperty("Accept", "application/octet-stream");
+                c = open(url, "application/octet-stream"); // redirects only within GitHub
                 int code = c.getResponseCode();
                 if (code != 200) throw new Exception("server javobi " + code);
-                // Redirects may only end at GitHub's own download hosts, over https.
-                URL end = c.getURL();
-                String host = end.getHost();
-                if (!"https".equals(end.getProtocol()) || !(host.equals("github.com") || host.endsWith(".githubusercontent.com"))) {
-                    throw new Exception("kutilmagan manzil: " + host);
-                }
                 MessageDigest md = MessageDigest.getInstance("SHA-256");
                 long got = 0;
                 long lastEmit = 0;
