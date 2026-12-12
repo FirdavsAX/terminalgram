@@ -26,9 +26,16 @@ function dpapi(mode, input) {
     + '$b=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim());'
     + `$r=[Security.Cryptography.ProtectedData]::${method}($b,$null,'CurrentUser');`
     + '[Console]::Out.Write([Convert]::ToBase64String($r))';
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
-    { input, encoding: 'utf8', windowsHide: true, timeout: 20000 });
-  if (r.status !== 0 || r.error) throw new Error('DPAPI ishlamadi' + (r.stderr ? ': ' + String(r.stderr).trim().split('\n')[0].slice(0, 160) : ''));
+  let r;
+  for (let attempt = 0; attempt < 2; attempt++) {   // PowerShell start-up can fail once on a busy machine
+    r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      { input, encoding: 'utf8', windowsHide: true, timeout: 30000 });
+    if (r.status === 0 && !r.error) break;
+  }
+  if (r.status !== 0 || r.error) {
+    const why = r.error ? r.error.code || r.error.message : String(r.stderr || '').trim().split('\n')[0];
+    throw new Error('DPAPI ishlamadi' + (why ? ': ' + String(why).slice(0, 160) : ''));
+  }
   return r.stdout.trim();
 }
 

@@ -38,6 +38,15 @@ Alohida Node paketi (`cli/package.json`, ESM, Node 22+). Web ilovadan farqi: bra
 - 300 MB dan katta fayl so'raydi (`ha`), quvurda yoki `-y` bo'lmasa o'tkazib yuboriladi: `-download N -y`.
 - Fayl hech qachon avtomatik ochilmaydi.
 
+## Reliz (`davs.exe`)
+
+`.github/workflows/cli.yml` (tag `v*` yoki qo'lda): `npm test`, keyin `cli/build.mjs` esbuild bilan butun kodni (GramJS bilan) `dist/davs.cjs` ga yig'adi va `TG_API_ID`/`TG_API_HASH` secret'larini `define` orqali joylaydi; so'ng Node SEA + postject bilan `davs.exe`. Natija GitHub Release'ga (apk.yml yaratgan) yuklanadi.
+
+- Secret faqat bundle qadamida; postject qadami (`--exe-only`) secretsiz. Kalitni hech qachon repoga yozmang. Exe'dan uni chiqarib olish mumkin, xuddi APK'dagidek.
+- Kalit tartibi: env > saqlangan > o'rnatilgan (exe) > so'rash. O'rnatilgan kalit `secure.bin` ga yozilmaydi.
+- `core.js` GramJS'ni `await import()` bilan yuklaydi (bundler ko'rishi uchun); `bufferutil`/`utf-8-validate` o'rniga ularning JS `fallback.js` fayllari (native `.node` exe'ga kirmaydi). Testda soxta mijoz `globalThis.__DAVS_TEST_GRAM__` orqali beriladi.
+- Lokal: `cd cli && npm run build:exe` -> `cli/dist/davs.exe`. Haqiqiy login qo'lda sinalishi kerak.
+
 ## O'rnatish
 
 ```powershell

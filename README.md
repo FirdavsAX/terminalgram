@@ -125,7 +125,11 @@ CI: `.github/workflows/desktop.yml` `v*` teg va qo'lda **Run workflow** da Windo
 
 ## Windows terminali: `davs`
 
-cmd/PowerShell uchun alohida buyruq (`cli/` papkasi, Node.js 22+). Brauzer yoki Electron kerak emas.
+cmd/PowerShell uchun alohida buyruq (`cli/` papkasi). Brauzer yoki Electron kerak emas.
+
+**Tayyor fayl (Node.js ham, api_id ham kerak emas):** [Releases](https://github.com/FirdavsAX/terminalgram/releases/latest) dan `davs.exe` ni yuklab oling (`davs.exe.sha256` bilan tekshirish mumkin), PATH'dagi papkaga qo'ying (masalan `C:\Tools`). Telegram kaliti reliz yig'ilganda GitHub Secrets'dan joylanadi (APK va desktop bilan bir xil), faqat telefon va kod so'raladi. Fayl imzolanmagan, Windows SmartScreen ogohlantirishi mumkin.
+
+**Manba koddan** (Node.js 22+; kalit repoda yo'q, shuning uchun birinchi ishga tushirishda `api_id`/`api_hash` yoki `TG_API_ID`/`TG_API_HASH` env so'raladi):
 
 ```powershell
 cd cli
@@ -133,7 +137,7 @@ npm install
 npm link             # davs buyrug'i PATH'ga tushadi
 ```
 
-Birinchi ishga tushirishda `api_id`/`api_hash` (yoki `TG_API_ID`/`TG_API_HASH` env), telefon va kod so'raladi. Ular Windows DPAPI bilan shifrlanadi.
+Telefon va kod so'raladi. Saqlanadigan ma'lumotlar Windows DPAPI bilan shifrlanadi.
 
 | Buyruq | Vazifasi |
 | --- | --- |
