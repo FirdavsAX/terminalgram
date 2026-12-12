@@ -45,4 +45,7 @@
          that (asked on the first download); Android 11+ needs none, so it is capped here. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <!-- /update: lets the app open the installer for a new release. The user still confirms
+         every install, and Android accepts only an APK signed with the same key. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

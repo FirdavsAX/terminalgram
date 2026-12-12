@@ -25,8 +25,9 @@ APK — Capacitor WebView ichida ochiladigan `www/` ilova (qarang [web.md](web.m
 | `android/app/src/main/AndroidManifest.xml` | `allowBackup="false"`, `fullBackupContent="false"`, `dataExtractionRules`, `INTERNET`; `/download` uchun `READ/WRITE_EXTERNAL_STORAGE` faqat `maxSdkVersion="29"` gacha va `requestLegacyExternalStorage` (Android 10) |
 | `@capacitor/filesystem` | `/download` fayllarni `Directory.Documents` ga yozadi. Android 11+ da ruxsat so'ralmaydi, 8–10 da birinchi yuklashda so'raladi. Plagin `npx cap sync` da (CI) ro'yxatga olinadi |
 | `res/xml/data_extraction_rules.xml` | cloud backup va device transfer'dan hamma narsa chiqarilgan: sessiya boshqa qurilmaga ko'chmaydi |
-| `MainActivity.java` | oddiy `BridgeActivity`, qo'shimcha kod yo'q |
-| `res/xml/file_paths.xml` | FileProvider (`external-path "."`), ilovada **ishlatilmaydi**, olib tashlash mumkin |
+| `MainActivity.java` | `BridgeActivity`, faqat `UpdaterPlugin` ni ro'yxatga oladi |
+| `UpdaterPlugin.java` | `/update`: `getInfo` (versionName/Code), `download` (faqat `github.com/FirdavsAX/terminalgram/releases/download/...apk`, redirect faqat GitHub hostlariga, hajm ≤ 200 MB va **SHA-256** reliz `digest` iga teng bo'lishi shart), `install` (FileProvider + `ACTION_VIEW`; ruxsat bo'lmasa "noma'lum manbalar" sozlamasi) |
+| `res/xml/file_paths.xml` | FileProvider faqat `cache/updates/` ni ulashadi (yangilanish APK) |
 
 ### O'zgartirmang (yoki juda ehtiyot bo'ling)
 
@@ -98,11 +99,19 @@ Agent muhitida JDK yoki SDK yo'q bo'lsa, APK'ni lokal yig'ishga urinmang: CI'dan
 
 Agent o'zi teg qo'ymaydi va reliz chiqarmaydi, faqat so'ralganda.
 
+### Ilova ichida yangilash bilan bog'liq qoidalar
+
+- `src/update.js` `releases/latest` ni o'qiydi: draft/prerelease e'tiborsiz, asset nomi `terminalgram-X.Y.Z.apk`, `digest` (sha256) bo'lishi shart. Shuning uchun `apk.yml` dagi APK nomini o'zgartirmang.
+- Faqat `X.Y.Z` solishtiriladi: `1.0.0-dev.N` test build'ga `1.0.0` taklif qilinmaydi (versionCode pastroq bo'lardi). Yangi reliz tegi oldingisidan katta bo'lsin.
+- Reliz **imzolangan** bo'lishi shart (release job buni tekshiradi): boshqa kalitli APK ni Android o'rnatmaydi.
+- CSP `connect-src` da `https://api.github.com` bor; boshqa host qo'shmang.
+
 ## Telefonda sinash
 
 - **APK'ni olish:** Actions → Build APK → kerakli branch → Run workflow, so'ng Artifacts'dan `terminalgram-apk` ni yuklab o'rnating. Imzosiz debug APK imzolangan reliz ustiga o'rnatilmaydi: avval eskisini o'chirish kerak.
 - **Tarmoq uzilishi:** chat ochiq turganda internetni 1–2 daqiqaga o'chiring. Holat qatorida "ulanmoqda…" chiqishi kerak. Internet qaytgach "qayta ulandi." chiqib, o'tkazib yuborilgan xabarlar ko'rinishi va buyruqlar ishlashi kerak.
 - **Ilova fonga o'tib, qaytganda** ham xuddi shu tekshiriladi.
+- **Yangilash:** eski relizni o'rnating, yangi teg chiqqach ilovani oching: "yangi versiya bor" chiqishi, `/update` ruxsat sozlamasini, so'ng o'rnatish oynasini ochishi, yangilangandan keyin sessiya saqlanishi kerak. Yangi reliz bo'lmasa `/update` "eng yangi versiya o'rnatilgan" deydi.
 - **Yuklash:** rasm va videoni `/download N` va `⬇ yuklash` tugmasi bilan yuklang. Fayl Fayllar ilovasida `Documents/terminalgram/<chat>/` da, rasm/video galereyada chiqishi kerak. Yuklash paytida boshqa buyruqlar ishlashi, internet uzilsa ~60 s da "yuklanmadi" chiqishi kerak. Android 8–10 da ruxsat oynasi chiqadi, rad etilsa tushunarli xato chiqishi kerak.
 - **Tor ekran va katta tizim shrifti:** yon tomonga toshish bo'lmasligi, `/help` va chatlar ro'yxati sig'ishi kerak.
 - **Yonboshlab (landscape) ushlanganda:** matn notch ostida qolmasligi kerak.
@@ -111,7 +120,6 @@ Agent o'zi teg qo'ymaydi va reliz chiqarmaydi, faqat so'ralganda.
 
 - `FLAG_SECURE` yo'q: skrinshot va "so'nggi ilovalar" oynasida chat ko'rinadi. Qo'shish uchun `MainActivity` da `getWindow().setFlags(FLAG_SECURE, FLAG_SECURE)` yozish kerak. Bu foydalanuvchi uchun skrinshotni ham bloklaydi, shuning uchun avval loyiha egasidan so'rang.
 - Sessiya WebView `localStorage` da shifrlanmagan holda turadi (ilovaning yopiq papkasida, zaxira nusxasi olinmaydi). Android Keystore asosidagi shifrlash keyingi qadam bo'lishi mumkin.
-- Ishlatilmaydigan FileProvider (`file_paths.xml`) olib tashlanishi mumkin.
 - GitHub Actions versiyalari aniq commit SHA'siga mahkamlanmagan. Gradle wrapper'da `distributionSha256Sum` yo'q.
 - Tugmalar (`/chats`, `/more` …) hali `/` bilan; yozishda `-` ham ishlaydi.
 - `/download` butun faylni xotirada ushlaydi (500 MB cheklov). Juda katta fayllar uchun bo'laklab yozish (`iterDownload` + `appendFile`) keyingi qadam.

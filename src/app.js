@@ -7,6 +7,7 @@ import { term } from './term.js';
 import { store, isValidApiId, isValidApiHash } from './storage.js';
 import { dialogName, shortTime, errText, clean, msgText, senderName, mediaInfo, formatSize, extForMime, safeFileName } from './format.js';
 import { saveFile, native } from './download.js';
+import * as updater from './update.js';
 
 const VERSION = __APP_VERSION__;
 // Build-time key (see build.mjs). When present, users log in with phone + code only.
@@ -354,6 +355,47 @@ async function download(arg) {
   });
 }
 
+// ---------- in-app update (Android) ----------
+let updating = false;
+
+async function openInstaller() {
+  const r = await updater.install();
+  if (r && r.needsPermission) term.dim("Sozlamalarda \"Ushbu manbadan ruxsat berish\" ni yoqing, so'ng ilovaga qaytib /update ni qayta yozing");
+  else term.dim("o'rnatish oynasi ochildi: \"Yangilash\" ni bosing. Sessiya va sozlamalar saqlanib qoladi");
+}
+
+async function runUpdate() {
+  if (!updater.supported()) { term.dim(`ilova ichida yangilash faqat Android'da. Yangi versiyalar: ${updater.RELEASES_PAGE}`); return; }
+  if (updating) { term.dim('yangilanish allaqachon yuklanmoqda…'); return; }
+  const { versionName } = await updater.installed();
+  const rel = await updater.latest();
+  if (!rel || !updater.newer(rel.version, versionName)) { term.ok(`eng yangi versiya o'rnatilgan (${versionName})`); return; }
+  term.acc(`yangi versiya: ${rel.version} (hozir ${versionName}), ${formatSize(rel.size)}`);
+  updating = true;
+  const line = term.dim('yuklanmoqda…');
+  // In the background, so the app stays usable while the APK downloads.
+  (async () => {
+    try {
+      await updater.download(rel, (got, total) => {
+        line.textContent = `yuklanmoqda: ${Math.floor((got / total) * 100)}% ${formatSize(got)} / ${formatSize(total)}`;
+      });
+      line.textContent = `yuklandi va tekshirildi (SHA-256): terminalgram ${rel.version}`;
+      await openInstaller();
+    } catch (e) {
+      line.textContent = 'yangilanish yuklanmadi';
+      term.err(errText(e));
+    } finally { updating = false; }
+  })();
+}
+
+/** Once at startup, quietly: a line about a new release, never an install. */
+async function announceUpdate() {
+  try {
+    const u = await updater.checkQuietly();
+    if (u) term.acc(`yangi versiya bor: ${u.next.version} (hozir ${u.current}). O'rnatish: /update`);
+  } catch { /* offline or rate-limited: /update will say why */ }
+}
+
 // ---------- connection ----------
 // GramJS reconnects by itself (connectionRetries: Infinity), but it never tells the
 // UI. Watch the sender state and the browser network events instead.
@@ -517,6 +559,12 @@ const COMMANDS = {
     },
   },
   '/clear': { help: 'ekranni tozalash', run() { term.clear(); }, local: true },
+  '/version': { help: 'versiya', local: true, async run() { let v = VERSION; try { if (updater.supported()) v = (await updater.installed()).versionName; } catch { /* web build version */ } term.dim(`terminalgram ${v}`); } },
+  '/update': {
+    help: 'yangi versiyani yuklab, o\'rnatish (Android)',
+    offline: true, // needs GitHub, not Telegram
+    run: () => runUpdate(),
+  },
   '/logout': {
     help: 'akkauntdan chiqish',
     async run() {
@@ -625,6 +673,7 @@ async function main() {
   refreshStatus();
   term.acc(`terminalgram ${VERSION}`);
   term.dim('Telegram terminal klient. /help');
+  setTimeout(announceUpdate, 3000);
   if (!store.encrypted()) term.err("tizimda kalitlar ombori (keyring) yo'q: sessiya saqlanmaydi, har safar qaytadan kirasiz");
 
   const creds = BUILT_IN || store.getCreds() || await askCreds();
