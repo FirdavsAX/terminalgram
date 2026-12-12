@@ -74,7 +74,7 @@ jobs:
           npm ci
           npm run dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: terminalgram-desktop-${{ runner.os }}
           if-no-files-found: error
@@ -101,7 +101,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: terminalgram-desktop-*
           path: dist
