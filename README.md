@@ -41,11 +41,10 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 | `/more` | eskiroq xabarlar |
 | `/back` | chatdan chiqish |
 | `/clear` | ekranni tozalash |
-| `/update` | yangi versiyani yuklab, o'rnatish (Android) |
+| `/update` | yangi versiyani yuklab, o'rnatish (Android va desktop) |
 | `/version` | o'rnatilgan versiya |
 | `/logout` | akkauntdan chiqish |
 | `/reset` | sessiyani o'chirib, qaytadan kirish |
-| `/update` | yangi versiyani yuklab o'rnatish (faqat desktop) |
 | `/help` | yordam |
 
 Telefonda `/` ni yozish noqulay bo'lsa, `-` ham ishlaydi: `-open 2`, `-reply 3 xo'p`, `-download 5`. Faqat buyruq nomi bilan boshlangan matn buyruq hisoblanadi, `-5 daraja` oddiy xabar bo'lib ketadi.
