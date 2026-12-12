@@ -9,6 +9,7 @@ const { pathToFileURL } = require('url');
 
 const SCHEME = 'app';
 const HOST = 'terminalgram';
+const ICON = app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(__dirname, 'build', 'icon.png');
 const WWW = app.isPackaged ? path.join(process.resourcesPath, 'www') : path.join(__dirname, '..', 'www');
 
 // Serve www/ from app://terminalgram/ instead of file:// (a real origin, 'self' in CSP works).
@@ -93,6 +94,7 @@ function createWindow() {
     minWidth: 420,
     minHeight: 400,
     backgroundColor: '#0c0c0c',
+    icon: ICON,
     title: 'terminalgram',
     autoHideMenuBar: true,
     show: false,

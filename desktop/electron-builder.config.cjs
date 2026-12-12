@@ -18,9 +18,12 @@ module.exports = {
   productName: 'terminalgram',
   copyright: 'Copyright © FirdavsAX',
   extraMetadata: { version },
-  directories: { output: 'dist' },
+  directories: { output: 'dist', buildResources: 'build' },   // build/icon.ico + icon.png: see tools/make-icons.py
   files: ['main.js', 'preload.js', 'package.json'],
-  extraResources: [{ from: www, to: 'www', filter: ['index.html', 'app.js'] }],
+  extraResources: [
+    { from: www, to: 'www', filter: ['index.html', 'app.js'] },
+    { from: path.join(__dirname, 'build', 'icon.png'), to: 'icon.png' },   // window icon (Linux)
+  ],
   asar: true,
   electronLanguages: ['en-US'],
 
