@@ -121,13 +121,13 @@ Birinchi ishga tushirishda `api_id`/`api_hash` (yoki `TG_API_ID`/`TG_API_HASH` e
 | --- | --- |
 | `davs` | interaktiv rejim (oddiy matn ochiq chatga yuboriladi) |
 | `davs -chats` / `-unread` | chatlar ro'yxati |
-| `davs -open 1` | 1-chatni ochish |
+| `davs -open 1` | 1-chatni ochish (`davs -open ali` ism bo'yicha ham) |
 | `davs -send 4 Salom` | 4-chatga yuborish (`-send matn` ochiq chatga) |
 | `davs -reply 3 xo'p` | `#3` xabarga javob |
-| `davs -download 3` | `#3` rasm/video/faylni yuklab olish; `3 5-7`, `--dir D:\papka` ham mumkin |
+| `davs -download 3` | `#3` rasm/video/faylni yuklab olish; `3 5-7`, `--dir D:\papka` ham mumkin; 300 MB dan kattasi uchun `-y` |
 | `davs -delete 3`, `-search so'z`, `-more`, `-back`, `-logout`, `-reset`, `-help` | web ilovadagi kabi |
 
-Prefiks `-` (cmd'da `/` noqulay), `/` ham ishlaydi. Yuklanganlar `%USERPROFILE%\Downloads\terminalgram\<chat>` ga tushadi. `&`, `|`, `<`, `>` bor matnni qo'shtirnoqqa oling: `davs -send 4 "a & b"`. Bir vaqtda faqat bitta `davs` ishlaydi.
+Prefiks `-` (cmd'da `/` noqulay), `/` ham ishlaydi. Yuklanganlar `%USERPROFILE%\Downloads\terminalgram\<chat>` ga tushadi. `&`, `|`, `<`, `>` bor matnni qo'shtirnoqqa oling: `davs -send 4 "a & b"`, yoki stdin orqali: `echo a & b | davs -send 4`. Interaktiv rejimda Tab buyruq nomini to'ldiradi. Bir vaqtda faqat bitta `davs` ishlaydi.
 
 ## Reliz chiqarish (loyiha egasi uchun)
 

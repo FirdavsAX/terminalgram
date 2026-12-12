@@ -30,6 +30,13 @@ async function oneShot(argv) {
   finally { await shutdown(); }
 }
 
+// Tab completes command names: -op<Tab> -> -open
+function completer(line) {
+  const m = line.match(/^([-/]{1,2})([a-zA-Z]*)$/);
+  if (!m) return [[], line];
+  return [Object.keys(COMMANDS).map((n) => m[1] + n).filter((n) => n.startsWith(line.toLowerCase())), line];
+}
+
 async function repl() {
   acquireLock();
   enableRepl();
@@ -40,7 +47,7 @@ async function repl() {
     await runCommand('chats', '');
   } catch (e) { explain(e); await shutdown(); return 1; }
 
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: !!process.stdin.isTTY, historySize: 100 });
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: !!process.stdin.isTTY, historySize: 100, completer });
   const setPrompt = () => rl.setPrompt(promptText() + ' ');
   setPrompt();
   setRepl(rl);
@@ -69,6 +76,10 @@ async function repl() {
 }
 
 const argv = process.argv.slice(2);
+// GramJS reports some background network errors (for example TIMEOUT in its update loop) as
+// unhandled rejections; they must not kill a running session.
+process.on('unhandledRejection', (e) => { if (!/TIMEOUT|CONNECTION|Not connected/i.test(errText(e))) note(`xato: ${errText(e)}`); });
 process.on('SIGINT', () => { shutdown().finally(() => process.exit(130)); });
 const code = argv.length ? await oneShot(argv) : await repl();
-process.exit(code);
+// Let piped output drain before exiting (process.exit could cut it off).
+process.stdout.write('', () => process.stderr.write('', () => process.exit(code)));

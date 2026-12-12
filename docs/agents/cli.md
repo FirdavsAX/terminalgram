@@ -22,6 +22,12 @@ Alohida Node paketi (`cli/package.json`, ESM, Node 22+). Web ilovadan farqi: bra
 - Secret'lar: `api_id`/`api_hash` yoki `TG_API_ID`/`TG_API_HASH` env (env'dan kelganlar saqlanmaydi); sessiya faqat muvaffaqiyatli logindan keyin. Windows'da DPAPI (PowerShell stdin orqali, buyruq satrida emas). Boshqa OS'da faqat 0600 fayl (shifrsiz).
 - Telegramdan kelgan matn terminalga `clean()`/`cleanBody()` orqali chiqadi: ESC va C1 boshqaruv belgilari olib tashlanadi (terminal buyruqlarini yashirincha yuborish mumkin bo'lmasin).
 
+- `-open N | ism | (bo'sh)`: raqam, chat nomining bir qismi yoki ochiq chatni yangilash. Bir nechta mos kelsa, ro'yxat chiqadi.
+- `-send -- matn`: matn raqam bilan boshlansa ham ochiq chatga yuboradi. Matn bo'sh bo'lsa va stdin quvur bo'lsa, matn stdin'dan olinadi (`echo a & b | davs -send 4`: `& | < > %` uchun qo'shtirnoq kerak emas). 4096 belgidan uzun matn bo'laklarga bo'linadi.
+- Bir martalik `-send` kimga ketganini `→ Ali` qatori bilan ko'rsatadi (raqam eskirgan ro'yxatdan bo'lishi mumkin).
+- `state.json` da faqat chat nomlari va xabar id'lari bor, **xabar matni yozilmaydi** (iqtiboslar xotirada, kerak bo'lsa serverdan olinadi). Buzilgan `state.json` e'tiborsiz qoldiriladi.
+- `davs.lock`: yangi yaratilgan bo'sh qulf poyga holatida o'chirib yuborilmaydi. Tab — buyruq nomini to'ldiradi (REPL).
+
 ## `-download`
 
 `-download N [N...] [N-M] [--dir papka]`. `N` — ochiq chatdagi `#N`. Standart papka `%USERPROFILE%\Downloads\terminalgram\<chat>`.
@@ -29,6 +35,7 @@ Alohida Node paketi (`cli/package.json`, ESM, Node 22+). Web ilovadan farqi: bra
 - Fayl nomini jo'natuvchi tanlaydi, shuning uchun `safeFileName()` papka, `..`, `: * ? " < > |`, `CON/NUL…`, oxiridagi nuqta/bo'shliqlarni tozalaydi; mavjud fayl ustiga yozilmaydi (`nom (1).ext`).
 - Avval `nom.part` ga yoziladi, tugagach nomi o'zgaradi; xatoda `.part` o'chiriladi.
 - Yuklash `net()` 20 s chegarasidan tashqarida (katta fayllar); faqat `photo`/`document` yuklanadi.
+- 300 MB dan katta fayl so'raydi (`ha`), quvurda yoki `-y` bo'lmasa o'tkazib yuboriladi: `-download N -y`.
 - Fayl hech qachon avtomatik ochilmaydi.
 
 ## O'rnatish
