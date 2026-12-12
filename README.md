@@ -10,9 +10,9 @@ Terminal-style Telegram client for Android and desktop (Windows; macOS/Linux exp
  2 Dilnoza                  14:31
  3 work-team           +14  14:12
 > /open 1
-14:49 ali #9041
+14:49 ali #3
 zo'r. hisobotni ham olib kel
-> /reply 9041 xo'p, olib kelaman
+> /reply 3 xo'p, olib kelaman
 ```
 
 ## Imkoniyatlar
@@ -33,8 +33,8 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 | `/unread` | faqat o'qilmaganlar |
 | `/open N` | N-chatni ochish |
 | `/send matn` | yuborish (oddiy matn ham yuboriladi) |
-| `/reply ID matn` | `#ID` xabarga javob |
-| `/delete [ID...]` | xabarni o'chirish (ID siz — oxirgi xabaringiz) |
+| `/reply [N] matn` | `#N` xabarga javob (N siz — oxirgi kelgan xabarga) |
+| `/delete [N...]` | `#N` xabarni o'chirish (N siz — oxirgi xabaringiz) |
 | `/search so'z` | ochiq chatda qidirish |
 | `/more` | eskiroq xabarlar |
 | `/back` | chatdan chiqish |
@@ -42,6 +42,8 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 | `/logout` | akkauntdan chiqish |
 | `/reset` | sessiyani o'chirib, qaytadan kirish |
 | `/help` | yordam |
+
+Ochiq chatdagi xabarlar qisqa `#N` raqam oladi: `#1` — yuklangan eng eski xabar, raqamlar vaqt bo'yicha o'sadi. `/more` eskiroq xabarlarni yuklasa, ekrandagi raqamlar o'z joyida yangilanadi. Javob berilgan xabar ostida asl xabardan parcha ko'rinadi: `↳ #3 Ali: zo'r. hisobotni…`.
 
 Xabarni **bosing** — ostida `↩ javob` / `✕ o'chirish` tugmalari chiqadi. O'chirishda tasdiq so'raladi: `ha` — hamma uchun, `men` — faqat sizda.
 

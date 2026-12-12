@@ -27,6 +27,10 @@ function el(tag, cls, text) {
   return e;
 }
 
+function fillReply(rp, { who, text }) {
+  rp.querySelector('.rt').textContent = text === undefined ? '…' : (who ? who + ': ' : '') + text;
+}
+
 function append(node) {
   out.appendChild(node);
   out.scrollTop = out.scrollHeight;
@@ -49,16 +53,26 @@ export const term = {
   clear() { out.textContent = ''; lastDay = ''; },
   resetDay() { lastDay = ''; },
 
-  msg(m, fallbackName) {
+  /**
+   * no: short number of the message in the open chat (0 = none).
+   * reply: { ref, no, who, text } of the message it answers; text undefined = still loading.
+   */
+  msg(m, fallbackName, { no = 0, reply = null } = {}) {
     const day = dayKey(m.date);
     if (day !== lastDay) { lastDay = day; term.sep(dayLabel(m.date)); }
     const row = el('div', 'ln msg' + (m.out ? ' out' : ''));
     row.dataset.id = String(m.id);
     const head = el('div', 'mh');
-    head.append(el('span', 'd', hhmm(m.date) + ' '), el('span', m.out ? 'me' : 'nm', senderName(m, fallbackName)), el('span', 'd', ' #' + m.id));
-    const replyId = m.replyTo && m.replyTo.replyToMsgId;
-    if (replyId) head.append(el('span', 'd', ' ↳#' + replyId));
-    row.append(head, el('div', 'mb', msgText(m)));
+    head.append(el('span', 'd', hhmm(m.date) + ' '), el('span', m.out ? 'me' : 'nm', senderName(m, fallbackName)), el('span', 'd no', no ? ' #' + no : ''));
+    row.append(head);
+    if (reply) {
+      const rp = el('div', 'rp');
+      rp.dataset.ref = String(reply.ref);
+      rp.append(el('span', null, '↳ '), el('span', 'rn', reply.no ? '#' + reply.no + ' ' : ''), el('span', 'rt'));
+      fillReply(rp, reply);
+      row.append(rp);
+    }
+    row.append(el('div', 'mb', msgText(m)));
     row.tabIndex = 0;
     row.title = 'bosing: javob / o\'chirish';
     const toggle = () => term.toggleActions(row, m.id);
@@ -85,6 +99,24 @@ export const term = {
   },
 
   onMessageAction(fn) { onAction = fn; },
+
+  /** Puts the quoted text into every "↳" line that points at message `ref`. */
+  setReply(ref, reply) {
+    out.querySelectorAll(`.rp[data-ref="${Number(ref)}"]`).forEach((rp) => fillReply(rp, reply));
+  },
+
+  /** Rewrites every short number on screen; numOf(realId) -> short number or 0. */
+  renumber(numOf) {
+    out.querySelectorAll('.msg').forEach((row) => {
+      const no = numOf(Number(row.dataset.id));
+      const s = row.querySelector('.mh .no');
+      if (s) s.textContent = no ? ' #' + no : '';
+    });
+    out.querySelectorAll('.rp').forEach((rp) => {
+      const no = numOf(Number(rp.dataset.ref));
+      rp.querySelector('.rn').textContent = no ? '#' + no + ' ' : '';
+    });
+  },
 
   markDeleted(ids) {
     ids.forEach((id) => out.querySelectorAll(`.msg[data-id="${Number(id)}"]`).forEach((row) => {
