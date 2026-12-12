@@ -76,6 +76,10 @@ Fayllar imzolanmagan:
 
 Klaviatura: kursor doim kirish maydonida, **Enter** yuboradi, **↑/↓** oldingi buyruqlar (faqat xotirada, diskka yozilmaydi; telefon, kod va parol javoblari tarixga tushmaydi).
 
+Sichqoncha: xabarni bosing → **↩ javob** / **✕ o'chirish**. Keng oynada xabarlar ~80 belgidan uzun qatorga cho'zilmaydi.
+
+Noutbuk uyqudan uyg'onganda yoki ekran qulfdan ochilganda ilova yangi ulanish ochadi va oradagi xabarlarni olib keladi (internet uzilib-qaytgandagidek).
+
 Sessiya operatsion tizim kalitlar ombori bilan shifrlanadi (Windows DPAPI, Linux libsecret/kwallet) va `secure-store.json` faylida turadi:
 
 - Windows: `%APPDATA%\terminalgram\`

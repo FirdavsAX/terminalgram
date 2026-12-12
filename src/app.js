@@ -511,6 +511,10 @@ async function main() {
   setInterval(watchLink, 2000);
   window.addEventListener('offline', watchLink);
   window.addEventListener('online', onNetworkBack);
+  // Desktop only: the socket dies while the laptop sleeps. Android has no such bridge.
+  if (window.terminalgramDesktop && typeof window.terminalgramDesktop.onResume === 'function') {
+    window.terminalgramDesktop.onResume(onNetworkBack);
+  }
   term.ok('ulandi.');
   await exec('/chats');
 }
