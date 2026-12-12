@@ -26,7 +26,6 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/20
 .msg.out{border-left-color:#3d5a2f}
 .msg .nm{color:var(--nm)}.msg .me{color:var(--me)}
 .msg .mb{color:var(--fg)}
-.msg .rp{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #bar{border-top:1px solid var(--ln);padding:6px 16px calc(10px + env(safe-area-inset-bottom))}
 #form{display:flex;align-items:center;min-height:44px;gap:8px}
 #prm{color:var(--ac);white-space:nowrap;max-width:45%;overflow:hidden;text-overflow:ellipsis}
@@ -34,6 +33,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/20
 #send{flex:none;min-width:44px;min-height:40px;padding:0 12px;background:none;border:1px solid var(--ac);border-radius:2px;color:var(--ac);font:inherit;cursor:pointer}
 #send:active{background:var(--ac);color:var(--bg)}
 .msg{cursor:pointer;outline:0}
+.msg .rp{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .msg:focus-visible{background:var(--sel)}
 .msg.del .mb{color:var(--dim);font-style:italic}
 .acts{display:flex;gap:6px;margin-top:6px}
