@@ -51,3 +51,5 @@ Android APK yig'ish uchun JDK 21 va Android SDK kerak. Ular bo'lmasa, APK faqat 
 - [ ] Android'ga tegishli bo'lsa: CI'da Build APK yashil.
 - [ ] Yangi buyruq yoki xatti-harakat README'dagi buyruqlar jadvalida yozilgan.
 - [ ] PR tavsifida nima sinalgan va nima sinalmagan (masalan, haqiqiy telefon) aniq yozilgan.
+
+**Ikonka:** bitta manba — `tools/make-icons.py` (`>_`, ilova ranglarida). U Android mipmap'larini, `desktop/build/icon.{png,ico}` va `assets/icon.png` ni yozadi; favicon `www/index.html` da data: URI. Dizaynni o'zgartirsangiz skriptni qayta ishga tushiring (`pip install pillow`) va favicon qatorini yangilang.
