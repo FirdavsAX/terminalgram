@@ -5,6 +5,7 @@ Bu papka terminalgram ustida ishlaydigan AI agentlar (va yangi dasturchilar) uch
 | Fayl | Nima haqida |
 | --- | --- |
 | [web.md](web.md) | `src/` + `www/` dagi umumiy web ilova: tuzilish, buyruqlar, ulanish, xabar raqamlari, UI, xavfsizlik, sinash |
+| [cli.md](cli.md) | Windows terminali (`cli/`, `davs` buyrug'i): argumentlar, holat, qulf, `-download` |
 | [mobile.md](mobile.md) | Android (Capacitor 9): loyiha, imzolash, CI (`apk.yml`), reliz, cheklovlar |
 
 Desktop (Electron, `desktop/`) xuddi shu `www/` ilovani o'raydi; uning o'ziga xos qismlari `desktop/main.js` va README'ning "Desktop" bo'limida.

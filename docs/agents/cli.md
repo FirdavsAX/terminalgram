@@ -1,0 +1,42 @@
+# Windows terminali (`cli/`, `davs` buyrug'i)
+
+Alohida Node paketi (`cli/package.json`, ESM, Node 22+). Web ilovadan farqi: brauzer ham, Electron ham yo'q, GramJS to'g'ridan-to'g'ri TCP orqali ishlaydi. `src/` dagi kod ishlatilmaydi (`cli/src/format.js` — `src/format.js` ning nusxasi, ikkalasini birga yangilang).
+
+## Fayllar
+
+| Fayl | Vazifasi |
+| --- | --- |
+| `cli/bin/davs.js` | kirish nuqtasi: argumentsiz — interaktiv (REPL), argumentli — bitta buyruq va chiqish |
+| `cli/src/core.js` | `COMMANDS`, GramJS mijozi, `#N` raqamlar, `download` |
+| `cli/src/store.js` | DPAPI bilan shifrlangan `secure.bin`, `state.json`, `davs.lock` |
+| `cli/src/ui.js` | rang, chiqarish, savol (parol yashirin), yuklash progressi |
+| `cli/src/format.js` | sof formatlash + `safeFileName` |
+| `cli/test/` | soxta (mock) Telegram bilan end-to-end sinov: `cd cli && npm test` |
+
+## Qoidalar
+
+- Buyruq prefiksi `-` (cmd'da `/` noqulay), `/` ham ishlaydi. Birinchi argument ma'lum buyruq nomi bo'lsa, prefiks shart emas.
+- **Har bir `davs` chaqiruvi alohida jarayon**, shuning uchun holat `state.json` da saqlanadi: oxirgi `/chats` ro'yxati (`-open N` shu raqamlarni ishlatadi) va ochiq chatning `#N` raqamlari. Yangi buyruq qo'shsangiz, holat o'zgarsa `persist()` ni chaqiring.
+- `-send N matn`: birinchi so'z butun son va undan keyin matn bo'lsa, N-chat. Aks holda ochiq chatga. Chat tanlanganda oxirgi 20 xabar jim yuklanadi, shunda `#N` raqamlar ekrandagiga mos bo'ladi.
+- **Bitta sessiya — bitta jarayon**: `davs.lock` (PID) ikkinchi `davs` ni rad etadi, aks holda Telegram `AUTH_KEY_DUPLICATED` bilan sessiyani o'chiradi. Lokal buyruqlar (`-help`, `-version`, `-clear`, `-back`) qulfsiz va tarmoqsiz ishlaydi.
+- Secret'lar: `api_id`/`api_hash` yoki `TG_API_ID`/`TG_API_HASH` env (env'dan kelganlar saqlanmaydi); sessiya faqat muvaffaqiyatli logindan keyin. Windows'da DPAPI (PowerShell stdin orqali, buyruq satrida emas). Boshqa OS'da faqat 0600 fayl (shifrsiz).
+- Telegramdan kelgan matn terminalga `clean()`/`cleanBody()` orqali chiqadi: ESC va C1 boshqaruv belgilari olib tashlanadi (terminal buyruqlarini yashirincha yuborish mumkin bo'lmasin).
+
+## `-download`
+
+`-download N [N...] [N-M] [--dir papka]`. `N` — ochiq chatdagi `#N`. Standart papka `%USERPROFILE%\Downloads\terminalgram\<chat>`.
+
+- Fayl nomini jo'natuvchi tanlaydi, shuning uchun `safeFileName()` papka, `..`, `: * ? " < > |`, `CON/NUL…`, oxiridagi nuqta/bo'shliqlarni tozalaydi; mavjud fayl ustiga yozilmaydi (`nom (1).ext`).
+- Avval `nom.part` ga yoziladi, tugagach nomi o'zgaradi; xatoda `.part` o'chiriladi.
+- Yuklash `net()` 20 s chegarasidan tashqarida (katta fayllar); faqat `photo`/`document` yuklanadi.
+- Fayl hech qachon avtomatik ochilmaydi.
+
+## O'rnatish
+
+```powershell
+cd cli
+npm install
+npm link        # yoki: npm i -g .   -> davs buyrug'i PATH'ga tushadi
+```
+
+Qo'lda sinash (Telegram akkauntisiz): `npm test`. Haqiqiy login va tarmoq uzilishi qo'lda sinalishi kerak.
