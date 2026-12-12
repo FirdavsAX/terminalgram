@@ -251,7 +251,13 @@ function watchLink() {
 function onNetworkBack() {
   // After a network switch the old socket may look open but be dead: start a fresh one.
   const s = state.client && state.client._sender;
-  if (state.ready && s && s.isConnected() && !s.isReconnecting) s.reconnect();
+  if (state.ready && s && s.isConnected() && !s.isReconnecting) {
+    s.reconnect();
+    // Count it as a drop even if it is over before the next watchdog tick,
+    // so "qayta ulandi" and catchUp() always follow.
+    state.online = false;
+    refreshStatus();
+  }
   watchLink();
 }
 
