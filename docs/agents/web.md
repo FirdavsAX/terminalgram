@@ -7,6 +7,7 @@ Android va desktop ikkalasi ham shu ilovani ishlatadi. Bu yerdagi o'zgarish ikka
 | Fayl | Vazifasi |
 | --- | --- |
 | `src/app.js` | holat (`state`), login, buyruqlar (`COMMANDS`), ulanish nazorati, xabar raqamlari |
+| `src/download.js` | yuklangan faylni saqlash: Android'da Capacitor Filesystem (`Documents/terminalgram/<chat>/`), brauzer/desktop'da `<a download>` |
 | `src/term.js` | terminal UI: chiqish logi, prompt, kiritish, buyruq tarixi, xabar tugmalari, holat qatori |
 | `src/format.js` | sof formatlash: vaqt, ism, media belgisi, matnni tozalash (DOM ham, tarmoq ham yo'q) |
 | `src/storage.js` | `api_id`/`api_hash`/sessiyani saqlash: Android'da `localStorage`, desktop'da `window.terminalgramDesktop.store` |
@@ -43,14 +44,16 @@ npm run build   # TG_API_ID / TG_API_HASH env bo'lsa, kalit bundle'ga joylanadi
 | --- | --- |
 | `/help`, `/back`, `/clear` | `local: true`: tarmoqsiz, oldingi buyruq bajarilayotgan paytda ham ishlaydi |
 | `/chats`, `/unread` | `getDialogs({ limit: 30 })` |
-| `/open N` | N-chat, oxirgi `PAGE = 20` xabar, so'ng o'qilgan deb belgilanadi |
-| `/send matn` yoki oddiy matn | ochiq chatga yuborish |
+| `/open N \| ism` | N-chat (yoki nomida `ism` bor yagona chat; aynan mos kelgani ustun), oxirgi `PAGE = 20` xabar, so'ng o'qilgan deb belgilanadi |
+| `/send matn` yoki oddiy matn | ochiq chatga yuborish; 4096 belgidan uzuni `chunks()` bilan bo'linadi, javob faqat birinchi bo'lakda |
+| `/download N...` | `#N` media'ni yuklab olish (pastga qarang) |
 | `/reply [N] matn` | `#N` ga javob; N bo'lmasa oxirgi kelgan xabarga |
 | `/delete [N...]` | `#N` ni o'chirish (tasdiq: `ha` = hamma uchun, `men` = faqat menda); N bo'lmasa oxirgi o'z xabaringiz |
 | `/search so'z`, `/more` | qidirish, eskiroq xabarlar |
 | `/logout`, `/reset` | chiqish; `/reset` `offline: true` va kalitlarni ham o'chiradi |
 
 `exec(input)` tartibi:
+0. `-open 2` → `/open 2`, faqat `COMMANDS` da bor nom bo'lsa (`-5 daraja` oddiy matn bo'lib qoladi). Ekranga foydalanuvchi yozgani chiqadi.
 1. `busy` bo'lsa, faqat `local` buyruqlar o'tadi.
 2. Noma'lum buyruq rad etiladi.
 3. `local` buyruq darhol bajariladi.
@@ -58,6 +61,15 @@ npm run build   # TG_API_ID / TG_API_HASH env bo'lsa, kalit bundle'ga joylanadi
 5. `busy = true`, buyruq bajariladi, `finally` da `busy = false`.
 
 **Yangi buyruq qo'shganda:** `COMMANDS` ga yozing. Tarmoq chaqiruvlarini `net()` ga o'rang. Asinxron kutishdan keyin `if (state.cur !== d) return;` bilan chat almashmaganini tekshiring. README'dagi jadvalni yangilang.
+
+## `/download`
+
+- `parseNums()`: `3 5-7 #9`, oraliq 100 tadan oshmaydi. Mavjud bo'lmagan `#N` rad etiladi.
+- `getMessages({ ids })` `net()` ichida, lekin yuklashning o'zi `net()` dan **tashqarida** (katta fayl 20 s da tugamaydi). O'rniga `fetchMedia()` 60 s yangi bayt kelmasa to'xtaydi.
+- Yuklash `dlQueue` da fonda, bitta-bittadan ketadi: buyruq `busy` ni darhol bo'shatadi.
+- Faqat `photo`/`document` (`mediaInfo().canDownload`). 100 MB dan katta — `ha` tasdig'i; Android'da 500 MB dan kattasi rad etiladi (fayl butunligicha xotirada turadi, keyin 3 MB bo'laklab base64 orqali yoziladi).
+- Fayl nomini jo'natuvchi tanlaydi: `safeFileName()` papka, `..`, yashirin nuqta, `<>:"|?*`, bidi va boshqaruv belgilarini, `CON/NUL` ni tozalaydi. Mavjud fayl ustiga yozilmaydi (`nom (1).ext`). Avval `.part` yoziladi, keyin `rename`; xatoda `.part` o'chiriladi.
+- Fayl hech qachon avtomatik ochilmaydi. `cli/src/format.js` dagi `mediaInfo`/`safeFileName` bilan bir xil saqlang.
 
 ## Ulanish va tarmoq uzilishi
 
@@ -81,7 +93,7 @@ Telegram ID'lari uzun (`#184523`), shuning uchun ochiq chatda qisqa raqamlar ish
 - Ekranga chiqarish `showMsgs()` → `render()` → `term.msg(m, name, { no, reply })` orqali bo'ladi. `term.msg` ni to'g'ridan-to'g'ri chaqirmang, aks holda raqam va javob qatori yo'qoladi.
 - **Javob qatori**: `↳ #N Ism: matn…`, matn 40 belgigacha qisqartiriladi (`snippet`). Matn `state.info` dan olinadi. U yerda bo'lmasa, `replyWait` ga tushadi va `loadQuotes()` hammasini bitta `getMessages({ ids })` so'rovi bilan yuklaydi.
 - `/reply` va `/delete` foydalanuvchidan faqat qisqa raqam oladi. Mavjud bo'lmagan raqam rad etiladi, haqiqiy ID qabul qilinmaydi. O'chirish tasdig'ida xabar matni ko'rsatiladi.
-- Xabarni bosganda `term.onMessageAction(action, realId)` chaqiriladi. `app.js` uni `numOf` orqali `/reply N ` yoki `/delete N` ga aylantiradi.
+- Xabarni bosganda `term.onMessageAction(action, realId)` chaqiriladi. `app.js` uni `numOf` orqali `/reply N `, `/download N` yoki `/delete N` ga aylantiradi. `⬇ yuklash` tugmasi faqat `data-media` bor (yuklab olinadigan) xabarda chiqadi.
 
 ## UI (`term.js`, `www/index.html`)
 
@@ -131,5 +143,5 @@ Mock tarmoq uzilishini to'liq taqlid qilmaydi. Reconnect o'zgarishlarini haqiqiy
 
 ## Keyingi rejalar
 
-- Buyruq prefiksi `/` telefonda yozishga noqulay. Alternativ prefiks (masalan, `.`) yoki prefikssiz buyruqlar ko'rib chiqilmoqda. Buni qilganda oddiy matn bilan to'qnashuvga va `/help` ga e'tibor bering.
+- `-` prefiksi qo'shildi (`/` ham ishlaydi). Tugmalar (`#chips`) hali `/` bilan.
 - Rasm yoki video belgisini bosganda Telegram'ni aynan o'sha xabarda ochish.

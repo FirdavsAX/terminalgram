@@ -14,6 +14,7 @@
     "@capacitor/android": "^9.1.1",
     "@capacitor/cli": "^9.1.1",
     "@capacitor/core": "^9.1.1",
+    "@capacitor/filesystem": "^9.0.0",
     "assert": "^2.1.0",
     "buffer": "^6.0.3",
     "crypto-browserify": "^3.12.1",

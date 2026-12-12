@@ -5,7 +5,8 @@ import { Logger } from 'telegram/extensions';
 import { LogLevel } from 'telegram/extensions/Logger';
 import { term } from './term.js';
 import { store, isValidApiId, isValidApiHash } from './storage.js';
-import { dialogName, shortTime, errText, clean, msgText, senderName } from './format.js';
+import { dialogName, shortTime, errText, clean, msgText, senderName, mediaInfo, formatSize, extForMime, safeFileName } from './format.js';
+import { saveFile, native } from './download.js';
 
 const VERSION = __APP_VERSION__;
 // Build-time key (see build.mjs). When present, users log in with phone + code only.
@@ -209,9 +210,36 @@ async function openChat(i) {
   refreshStatus();
 }
 
+const MAX_MSG = 4096;
+
+/** Splits text into pieces Telegram accepts, preferring line and word boundaries. */
+function chunks(text) {
+  const out = [];
+  let rest = text;
+  while (rest.length > MAX_MSG) {
+    let cut = rest.lastIndexOf('\n', MAX_MSG);
+    if (cut < MAX_MSG / 2) cut = rest.lastIndexOf(' ', MAX_MSG);
+    if (cut < MAX_MSG / 2) cut = MAX_MSG;
+    const c = rest.charCodeAt(cut - 1);
+    if (c >= 0xd800 && c <= 0xdbff) cut--; // never cut an emoji (surrogate pair) in half
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut).replace(/^\s+/, '');
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
 async function send(text, replyTo) {
   if (!state.cur) { term.dim('avval /open N'); return; }
   if (!text) return;
+  let reply = replyTo;
+  for (const part of chunks(text)) {
+    await sendOne(part, reply);
+    reply = undefined; // only the first piece answers the quoted message
+  }
+}
+
+async function sendOne(text, replyTo) {
   const chat = state.cur;
   const p = state.client.sendMessage(chat.entity, { message: text, replyTo });
   try {
@@ -222,6 +250,108 @@ async function send(text, replyTo) {
     p.then((m) => { if (state.cur === chat) showMsg(m); term.dim('kechikkan xabar yuborildi'); }).catch(() => {});
     throw new Error("xabar hali yuborilmadi (tarmoq javob bermadi). Aloqa tiklansa o'zi yuboriladi, takrorlashdan oldin chatni tekshiring");
   }
+}
+
+// ---------- download ----------
+// The whole file is held in memory before it is written, so phones get a limit.
+const ASK_SIZE = 100 * 1024 * 1024;
+const MAX_SIZE = 500 * 1024 * 1024;
+const STALL = 60000; // no new bytes for this long = the download is given up
+let dlQueue = Promise.resolve();
+
+/** "3 5-7 #9" -> [3, 5, 6, 7, 9]; { error } for anything else. */
+function parseNums(arg) {
+  const nums = [];
+  for (const t of arg.split(/[\s,]+/).filter(Boolean)) {
+    const m = t.match(/^#?(\d+)(?:-#?(\d+))?$/);
+    if (!m) return { error: `tushunarsiz: ${t}` };
+    const a = parseInt(m[1], 10);
+    const b = m[2] ? parseInt(m[2], 10) : a;
+    if (b < a || b - a > 99) return { error: `noto'g'ri oraliq: ${t}` };
+    for (let n = a; n <= b; n++) nums.push(n);
+  }
+  return { nums: [...new Set(nums)] };
+}
+
+function fileNameFor(m, no, chatName, kind) {
+  let orig = '';
+  let mime = '';
+  try { orig = (m.file && m.file.name) || ''; mime = (m.file && m.file.mimeType) || ''; } catch { /* no file info */ }
+  const ext = extForMime(mime) || (m.photo ? '.jpg' : '');
+  return orig ? safeFileName(`${no}_${safeFileName(orig)}`) : safeFileName(`${chatName}_${no}_${m.id}${ext}`, `${kind}_${m.id}`);
+}
+
+/** Fetches the media with a progress line. GramJS has no timeout of its own here: watch for a stall. */
+function fetchMedia(m, line, label, size) {
+  let last = Date.now();
+  let shown = 0;
+  let timer;
+  const stalled = new Promise((_, reject) => {
+    timer = setInterval(() => {
+      if (Date.now() - last > STALL) reject(new Error("yuklash to'xtab qoldi (tarmoq). Qayta urinib ko'ring"));
+    }, 5000);
+  });
+  const p = state.client.downloadMedia(m, {
+    progressCallback: (got, total) => {
+      last = Date.now();
+      if (last - shown < 250) return;
+      shown = last;
+      const g = Number(got);
+      const t = Number(total) || size;
+      line.textContent = `${label}: ${t ? Math.floor((g / t) * 100) + '% ' : ''}${formatSize(g)}${t ? ' / ' + formatSize(t) : ''}`;
+    },
+  });
+  return Promise.race([p, stalled]).finally(() => clearInterval(timer));
+}
+
+async function downloadOne(m, no, chatName) {
+  const info = mediaInfo(m);
+  const label = `#${no} ${info.kind}`;
+  const line = term.dim(`${label}: yuklanmoqda…`);
+  try {
+    const data = await fetchMedia(m, line, label, info.size);
+    if (!data || !data.length) throw new Error("bo'sh fayl keldi");
+    const where = await saveFile(safeFileName(chatName, 'chat'), fileNameFor(m, no, chatName, info.kind), data);
+    line.textContent = `${label}: tayyor`;
+    term.ok(`${label} → ${where}`);
+  } catch (e) {
+    line.textContent = `${label}: yuklanmadi`;
+    term.err(`#${no}: ${errText(e)}`);
+  }
+}
+
+async function download(arg) {
+  if (needChat()) return;
+  const { nums, error } = parseNums(arg);
+  if (error || !nums.length) { term.dim(error || '/download N [N...]  (masalan: /download 3  yoki  /download 3-5)'); return; }
+  const missing = nums.filter((n) => !idOf(n));
+  if (missing.length) { term.dim(`bunday raqamli xabar yo'q: ${missing.map((n) => '#' + n).join(' ')}`); return; }
+  const d = state.cur;
+  const chatName = dialogName(d, 40);
+  const got = await net(state.client.getMessages(d.entity, { ids: nums.map(idOf) }));
+  const jobs = [];
+  for (let i = 0; i < nums.length; i++) {
+    const m = got[i];
+    const no = nums[i];
+    if (!m) { term.dim(`#${no}: xabar topilmadi (o'chirilgan bo'lishi mumkin)`); continue; }
+    const info = mediaInfo(m);
+    if (!info || !info.canDownload) { term.dim(`#${no}: yuklab olinadigan rasm/video/fayl yo'q`); continue; }
+    if (native() && info.size > MAX_SIZE) { term.dim(`#${no}: ${formatSize(info.size)} — telefonda ${formatSize(MAX_SIZE)} gacha yuklanadi`); continue; }
+    if (info.size > ASK_SIZE) {
+      const a = (await term.ask(`#${no} ${info.kind} ${formatSize(info.size)}. Yuklansinmi? "ha" deb yozing`)).toLowerCase();
+      term.setPrompt(promptFor(state.cur));
+      if (a !== 'ha') { term.dim(`#${no}: o'tkazib yuborildi`); continue; }
+    }
+    jobs.push({ m, no });
+  }
+  if (!jobs.length) return;
+  term.dim(native()
+    ? `${jobs.length} ta fayl navbatga qo'yildi → Documents/terminalgram/${safeFileName(chatName, 'chat')}. Bu orada boshqa buyruqlar ishlaydi`
+    : `${jobs.length} ta fayl navbatga qo'yildi. Bu orada boshqa buyruqlar ishlaydi`);
+  // In the background, one file at a time, so commands are not blocked by a big video.
+  dlQueue = dlQueue.then(async () => {
+    for (const j of jobs) await downloadOne(j.m, j.no, chatName);
+  });
 }
 
 // ---------- connection ----------
@@ -290,7 +420,7 @@ const COMMANDS = {
     run() {
       term.sep('buyruqlar');
       Object.entries(COMMANDS).forEach(([name, c]) => term.help(name + (c.args ? ' ' + c.args : ''), c.help));
-      term.dim('oddiy matn ochiq chatga yuboriladi');
+      term.dim("oddiy matn ochiq chatga yuboriladi. \"/\" o'rniga \"-\" ham ishlaydi: -open 2, -reply 3 xo'p");
       term.sep();
     },
     local: true,
@@ -298,8 +428,18 @@ const COMMANDS = {
   '/chats': { help: "chatlar ro'yxati", async run() { await loadDialogs(); printDialogs(state.dialogs); } },
   '/unread': { help: "o'qilmaganlar", async run() { await loadDialogs(); printDialogs(state.dialogs.filter((d) => d.unreadCount)); } },
   '/open': {
-    args: 'N', help: 'N-chatni ochish',
-    async run(arg) { if (!state.dialogs.length) await loadDialogs(); await openChat(parseInt(arg, 10)); },
+    args: 'N | ism', help: "N-chatni (yoki ismi bo'yicha) ochish",
+    async run(arg) {
+      if (!state.dialogs.length) await loadDialogs();
+      if (!arg || /^\d+$/.test(arg)) { await openChat(parseInt(arg, 10)); return; }
+      const q = arg.toLowerCase();
+      const hits = state.dialogs.map((d, k) => ({ d, n: k + 1 })).filter(({ d }) => dialogName(d, 64).toLowerCase().includes(q));
+      const exact = hits.filter(({ d }) => dialogName(d, 64).toLowerCase() === q);
+      if (hits.length === 1 || exact.length === 1) { await openChat((exact.length === 1 ? exact : hits)[0].n); return; }
+      if (!hits.length) { term.dim(`"${clean(arg)}" nomli chat yo'q. /chats`); return; }
+      term.dim('bir nechta mos chat, raqamini bosing:');
+      hits.forEach(({ d, n }) => term.row([[String(n), 'ix'], [dialogName(d, 64), 'grow']], false, () => exec('/open ' + n)));
+    },
   },
   '/back': {
     help: 'chatdan chiqish',
@@ -341,6 +481,10 @@ const COMMANDS = {
       }
       await deleteMessages([...new Set(ids)].slice(0, 100));
     },
+  },
+  '/download': {
+    args: 'N...', help: "#N rasm/video/faylni yuklab olish (3 5-7 ham bo'ladi)",
+    run: (arg) => download(arg),
   },
   '/search': {
     args: "so'z", help: 'chatda qidirish',
@@ -401,12 +545,17 @@ const COMMANDS = {
 };
 
 async function exec(input) {
+  const typed = input;
+  // "-open 2" = "/open 2": "/" is hard to reach on phone keyboards. Only known command
+  // names count, so ordinary text like "-5 daraja" is still sent as a message.
+  const dash = input.match(/^--?([a-zA-Z]+)(?=\s|$)/);
+  if (dash && COMMANDS['/' + dash[1].toLowerCase()]) input = '/' + input.slice(dash[0].length - dash[1].length);
   const name = input.split(/\s+/)[0];
   const isCmd = input.startsWith('/');
   const cmd = isCmd ? COMMANDS[name.toLowerCase()] : null;
   // Local commands (/back, /clear, /help) never wait for the network.
   if (state.busy && !(cmd && cmd.local)) { term.dim('oldingi buyruq bajarilmoqda, kuting… (/back, /clear ishlaydi)'); return; }
-  term.line(`${term.prompt()} ${input}`, 'd echo');
+  term.line(`${term.prompt()} ${typed}`, 'd echo');
   if (isCmd && !cmd) { term.dim("noma'lum buyruq. /help"); return; }
   if (cmd && cmd.local) { cmd.run(input.slice(name.length).trim()); return; }
   if (!cmd || !cmd.offline) {
@@ -471,6 +620,7 @@ async function main() {
     if (!n) return;
     if (action === 'reply') term.setInput(`/reply ${n} `);
     if (action === 'delete') exec(`/delete ${n}`);
+    if (action === 'download') exec(`/download ${n}`);
   });
   refreshStatus();
   term.acc(`terminalgram ${VERSION}`);

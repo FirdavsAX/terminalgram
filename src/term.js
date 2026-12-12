@@ -1,5 +1,5 @@
 // Terminal UI: output log, prompt, input. All text goes through textContent (no innerHTML).
-import { hhmm, dayKey, dayLabel, msgText, senderName } from './format.js';
+import { hhmm, dayKey, dayLabel, msgText, senderName, mediaInfo } from './format.js';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), inp = $('inp'), prm = $('prm'), form = $('form'), stat = $('stat');
@@ -69,6 +69,8 @@ export const term = {
     if (day !== lastDay) { lastDay = day; term.sep(dayLabel(m.date)); }
     const row = el('div', 'ln msg' + (m.out ? ' out' : ''));
     row.dataset.id = String(m.id);
+    const media = mediaInfo(m);
+    if (media && media.canDownload) row.dataset.media = '1';
     const head = el('div', 'mh');
     head.append(el('span', 'd', hhmm(m.date) + ' '), el('span', m.out ? 'me' : 'nm', senderName(m, fallbackName)), el('span', 'd no', no ? ' #' + no : ''));
     row.append(head);
@@ -81,14 +83,14 @@ export const term = {
     }
     row.append(el('div', 'mb', msgText(m)));
     row.tabIndex = 0;
-    row.title = 'bosing: javob / o\'chirish';
+    row.title = row.dataset.media ? 'bosing: javob / yuklash / o\'chirish' : 'bosing: javob / o\'chirish';
     const toggle = () => term.toggleActions(row, m.id);
     row.addEventListener('click', (e) => { if (!e.target.closest('.acts')) toggle(); });
     row.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === row) toggle(); });
     return append(row);
   },
 
-  /** Tap a message -> small action bar under it: reply / delete / cancel. */
+  /** Tap a message -> small action bar under it: reply / download (media) / delete / cancel. */
   toggleActions(row, id) {
     const had = openBar && openBar.parentElement === row;
     if (openBar) { openBar.remove(); openBar = null; }
@@ -100,7 +102,9 @@ export const term = {
       b.addEventListener('click', () => { bar.remove(); openBar = null; if (action && onAction) onAction(action, id); });
       return b;
     };
-    bar.append(btn('↩ javob', 'reply'), btn("✕ o'chirish", 'delete', 'danger'), btn('bekor', null, 'd'));
+    bar.append(btn('↩ javob', 'reply'));
+    if (row.dataset.media) bar.append(btn('⬇ yuklash', 'download'));
+    bar.append(btn("✕ o'chirish", 'delete', 'danger'), btn('bekor', null, 'd'));
     row.append(bar);
     openBar = bar;
   },

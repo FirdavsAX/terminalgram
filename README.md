@@ -21,7 +21,8 @@ zo'r. hisobotni ham olib kel
 - Chatlar ro'yxati, o'qilmaganlar, chatni ochish
 - Xabar yuborish, xabarga javob berish, chat ichida qidirish
 - Yangi xabarlar ochiq chatda o'zi chiqadi
-- Rasm, video va fayllar faqat `[rasm]`, `[video]`, `[fayl]` belgisi sifatida ko'rinadi
+- Rasm, video va fayllar ekranda faqat `[rasm 240 KB]`, `[video 3.3 MB]` kabi belgi bo'lib ko'rinadi, `/download N` bilan telefonga yuklab olinadi
+- Uzun matn (4096 belgidan ortiq) avtomatik bo'laklarga bo'linib yuboriladi
 
 Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda ochish.
 
@@ -31,10 +32,11 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 | --- | --- |
 | `/chats` | chatlar ro'yxati |
 | `/unread` | faqat o'qilmaganlar |
-| `/open N` | N-chatni ochish |
+| `/open N` | N-chatni ochish (`/open ali` ism bo'yicha ham) |
 | `/send matn` | yuborish (oddiy matn ham yuboriladi) |
 | `/reply [N] matn` | `#N` xabarga javob (N siz — oxirgi kelgan xabarga) |
 | `/delete [N...]` | `#N` xabarni o'chirish (N siz — oxirgi xabaringiz) |
+| `/download N...` | `#N` rasm/video/faylni yuklab olish (`/download 3 5-7` ham bo'ladi) |
 | `/search so'z` | ochiq chatda qidirish |
 | `/more` | eskiroq xabarlar |
 | `/back` | chatdan chiqish |
@@ -42,6 +44,10 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 | `/logout` | akkauntdan chiqish |
 | `/reset` | sessiyani o'chirib, qaytadan kirish |
 | `/help` | yordam |
+
+Telefonda `/` ni yozish noqulay bo'lsa, `-` ham ishlaydi: `-open 2`, `-reply 3 xo'p`, `-download 5`. Faqat buyruq nomi bilan boshlangan matn buyruq hisoblanadi, `-5 daraja` oddiy xabar bo'lib ketadi.
+
+Yuklanganlar Android'da **Documents/terminalgram/<chat>/** papkasiga tushadi (Fayllar ilovasida va galereyada ko'rinadi), kompyuterda brauzerning yuklamalar papkasiga. Fayl hech qachon o'zi ochilmaydi. Xabarni bosib, **⬇ yuklash** tugmasi bilan ham yuklash mumkin. Yuklash fonda ketadi, bu orada boshqa buyruqlar ishlaydi; 100 MB dan katta fayl uchun tasdiq so'raladi, telefonda 500 MB gacha.
 
 Ochiq chatdagi xabarlar qisqa `#N` raqam oladi: `#1` — yuklangan eng eski xabar, raqamlar vaqt bo'yicha o'sadi. `/more` eskiroq xabarlarni yuklasa, ekrandagi raqamlar o'z joyida yangilanadi. Javob berilgan xabar ostida asl xabardan parcha ko'rinadi: `↳ #3 Ali: zo'r. hisobotni…`.
 
