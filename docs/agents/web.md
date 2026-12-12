@@ -8,6 +8,7 @@ Android va desktop ikkalasi ham shu ilovani ishlatadi. Bu yerdagi o'zgarish ikka
 | --- | --- |
 | `src/app.js` | holat (`state`), login, buyruqlar (`COMMANDS`), ulanish nazorati, xabar raqamlari |
 | `src/download.js` | yuklangan faylni saqlash: Android'da Capacitor Filesystem (`Documents/terminalgram/<chat>/`), brauzer/desktop'da `<a download>` |
+| `src/update.js` | `/update`, `/version`, ishga tushishdagi reliz tekshiruvi (faqat Android; native qismi `UpdaterPlugin.java`, qarang [mobile.md](mobile.md)) |
 | `src/term.js` | terminal UI: chiqish logi, prompt, kiritish, buyruq tarixi, xabar tugmalari, holat qatori |
 | `src/format.js` | sof formatlash: vaqt, ism, media belgisi, matnni tozalash (DOM ham, tarmoq ham yo'q) |
 | `src/storage.js` | `api_id`/`api_hash`/sessiyani saqlash: Android'da `localStorage`, desktop'da `window.terminalgramDesktop.store` |
