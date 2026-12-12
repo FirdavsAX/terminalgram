@@ -12,69 +12,52 @@ const VERSION = __APP_VERSION__;
 const BUILT_IN = __TG_API_ID__ ? { apiId: __TG_API_ID__, apiHash: __TG_API_HASH__ } : null;
 const PAGE = 20;
 
+// A request that gets no answer in this time is given up, so one lost
+// request can never lock the whole app (busy) while the network is down.
+const NET_TIMEOUT = 20000;
+
 const state = {
   client: null,
-  ready: false,   // logged in; the socket itself may still be down
+  ready: false,   // logged in
+  online: false,  // logged in and the connection is up right now
   dialogs: [],
   cur: null,      // open dialog
   oldestId: 0,    // smallest message id printed for the open chat (/more)
+  newestId: 0,    // largest message id printed for the open chat (catch-up after reconnect)
+  shown: new Set(), // message ids already printed for the open chat
   lastOwnId: 0,   // newest own message id in the open chat (/delete without ID)
   busy: false,
 };
 
 // Errors after which retrying the same login step is pointless.
 const FATAL_LOGIN = /API_ID_INVALID|API_ID_PUBLISHED_FLOOD|AUTH_RESTART|PHONE_NUMBER_BANNED|FLOOD_WAIT/;
-// A Telegram request that gets no answer in this time fails, so the input is freed again.
-const REQ_TIMEOUT = 25000;
 
-function withTimeout(promise, ms) {
+class NetTimeout extends Error {}
+
+function net(p) {
   let t;
-  const timer = new Promise((_, reject) => { t = setTimeout(() => reject(new Error('TIMEOUT')), ms); });
-  return Promise.race([promise, timer]).finally(() => clearTimeout(t));
-}
-
-// ---------- connection ----------
-// GramJS stops reconnecting after `connectionRetries` failed attempts and then
-// leaves pending requests waiting forever. This watchdog notices that and
-// connects again once the network is back.
-let reconnecting = null;
-function isOnline() { return !!(state.ready && state.client && state.client.connected); }
-function ensureConnected() {
-  if (!state.ready || !state.client || reconnecting) return reconnecting;
-  const sender = state.client._sender;
-  if (state.client.connected || (sender && sender.isConnecting)) return null;
-  if (navigator.onLine === false) return null;
-  reconnecting = state.client.connect()
-    .catch(() => false)
-    .finally(() => { reconnecting = null; refreshStatus(); });
-  return reconnecting;
-}
-let lastOnline = false;
-function watchConnection() {
-  const tick = () => {
-    ensureConnected();
-    const on = isOnline();
-    if (on !== lastOnline) {
-      lastOnline = on;
-      if (on) term.ok('ulanish tiklandi.'); else term.dim('ulanish uzildi, qayta ulanmoqda…');
-      refreshStatus();
-    }
-  };
-  setInterval(tick, 3000);
-  window.addEventListener('online', tick);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  const timer = new Promise((_, reject) => {
+    t = setTimeout(() => reject(new NetTimeout("tarmoq javob bermadi. Aloqani tekshirib, qayta urinib ko'ring")), NET_TIMEOUT);
+  });
+  return Promise.race([p, timer]).finally(() => clearTimeout(t));
 }
 
 // ---------- status ----------
 function unreadTotal() { return state.dialogs.reduce((a, d) => a + (d.unreadCount || 0), 0); }
 function refreshStatus() {
-  term.setStatus({ online: isOnline(), unread: unreadTotal(), chat: state.cur ? dialogName(state.cur, 16) : '', busy: state.busy });
+  term.setStatus({
+    online: state.online,
+    net: state.ready && !state.online ? 'ulanmoqda…' : '',
+    unread: unreadTotal(),
+    chat: state.cur ? dialogName(state.cur, 16) : '',
+    busy: state.busy,
+  });
 }
 function promptFor(d) { return d ? dialogName(d, 12).toLowerCase() + '>' : '>'; }
 
 // ---------- dialogs ----------
 async function loadDialogs() {
-  state.dialogs = await state.client.getDialogs({ limit: 30 });
+  state.dialogs = await net(state.client.getDialogs({ limit: 30 }));
   refreshStatus();
 }
 
@@ -96,7 +79,10 @@ function sameChat(m, d) {
 }
 
 function showMsg(m) {
+  if (state.shown.has(m.id)) return; // e.g. fetched by catch-up and also delivered as an update
+  state.shown.add(m.id);
   term.msg(m, state.cur ? dialogName(state.cur) : '?');
+  if (m.id > state.newestId) state.newestId = m.id;
   if (m.out && m.id > state.lastOwnId) state.lastOwnId = m.id;
 }
 
@@ -112,7 +98,8 @@ async function deleteMessages(ids) {
   const a = (await term.ask(`${label} o'chirilsinmi? ha = hamma uchun, men = faqat menda`)).toLowerCase();
   term.setPrompt(promptFor(state.cur));
   if (a !== 'ha' && a !== 'men') { term.dim('bekor qilindi'); return; }
-  await state.client.deleteMessages(state.cur.entity, ids, { revoke: a === 'ha' });
+  if (!state.online) { term.dim("aloqa yo'q. Ulangach qayta urinib ko'ring"); return; }
+  await net(state.client.deleteMessages(state.cur.entity, ids, { revoke: a === 'ha' }));
   term.markDeleted(ids);
   if (ids.includes(state.lastOwnId)) state.lastOwnId = 0;
   term.ok(`${label} o'chirildi` + (a === 'ha' ? '' : ' (faqat sizda)'));
@@ -123,14 +110,17 @@ async function openChat(i) {
   if (!Number.isInteger(i) || !d) { term.dim("bunday chat yo'q. /chats"); return; }
   state.cur = d;
   state.oldestId = 0;
+  state.newestId = 0;
+  state.shown = new Set();
   state.lastOwnId = 0;
   term.resetDay();
   term.setPrompt(promptFor(d));
   term.acc(dialogName(d, 40));
-  const msgs = await state.client.getMessages(d.entity, { limit: PAGE });
+  const msgs = await net(state.client.getMessages(d.entity, { limit: PAGE }));
+  if (state.cur !== d) return; // user left the chat (/back) while it was loading
   printMessages([...msgs].reverse());
   if (!msgs.length) term.dim('  (xabar yo\'q)');
-  try { await state.client.markAsRead(d.entity); } catch { /* not critical */ }
+  state.client.markAsRead(d.entity).catch(() => { /* not critical */ });
   d.unreadCount = 0;
   refreshStatus();
 }
@@ -138,8 +128,67 @@ async function openChat(i) {
 async function send(text, replyTo) {
   if (!state.cur) { term.dim('avval /open N'); return; }
   if (!text) return;
-  const m = await state.client.sendMessage(state.cur.entity, { message: text, replyTo });
-  showMsg(m);
+  const chat = state.cur;
+  const p = state.client.sendMessage(chat.entity, { message: text, replyTo });
+  try {
+    showMsg(await net(p));
+  } catch (e) {
+    if (!(e instanceof NetTimeout)) throw e;
+    // The request may still go out once the connection is back: show it then.
+    p.then((m) => { if (state.cur === chat) showMsg(m); term.dim('kechikkan xabar yuborildi'); }).catch(() => {});
+    throw new Error("xabar hali yuborilmadi (tarmoq javob bermadi). Aloqa tiklansa o'zi yuboriladi, takrorlashdan oldin chatni tekshiring");
+  }
+}
+
+// ---------- connection ----------
+// GramJS reconnects by itself (connectionRetries: Infinity), but it never tells the
+// UI. Watch the sender state and the browser network events instead.
+function linkUp() {
+  const s = state.client && state.client._sender;
+  return !!(s && s.isConnected() && !s.isReconnecting && navigator.onLine !== false);
+}
+
+let downSince = 0;
+function watchLink() {
+  if (!state.ready || !state.client) return;
+  const s = state.client._sender;
+  const up = linkUp();
+  // Safety net: a sender that gave up and is not trying any more.
+  if (!up && navigator.onLine !== false && s && !s.isConnected() && !s.isReconnecting && !s.isConnecting) {
+    if (!downSince) downSince = Date.now();
+    else if (Date.now() - downSince > 10000) { downSince = 0; state.client.connect().catch(() => {}); }
+  } else downSince = 0;
+  if (up === state.online) return;
+  state.online = up;
+  refreshStatus();
+  if (up) { term.ok('qayta ulandi.'); catchUp(); } else term.err("aloqa uzildi. Qayta ulanmoqda…");
+}
+
+function onNetworkBack() {
+  // After a network switch the old socket may look open but be dead: start a fresh one.
+  const s = state.client && state.client._sender;
+  if (state.ready && s && s.isConnected() && !s.isReconnecting) s.reconnect();
+  watchLink();
+}
+
+// Messages that arrived while offline are not pushed again: fetch them.
+async function catchUp() {
+  try {
+    const fresh = await net(state.client.getDialogs({ limit: 30 }));
+    for (const d of state.dialogs) {
+      const f = fresh.find((x) => x.id != null && d.id != null && x.id.toString() === d.id.toString());
+      if (f) d.unreadCount = f.unreadCount;
+    }
+    const d = state.cur;
+    if (d && state.newestId) {
+      const r = await net(state.client.getMessages(d.entity, { minId: state.newestId, limit: 50 }));
+      if (state.cur !== d) return;
+      [...r].reverse().forEach(showMsg);
+      d.unreadCount = 0;
+      if (r.length) state.client.markAsRead(d.entity).catch(() => {});
+    }
+    refreshStatus();
+  } catch { /* the next reconnect tries again */ }
 }
 
 // ---------- commands ----------
@@ -154,7 +203,7 @@ const COMMANDS = {
       term.dim('oddiy matn ochiq chatga yuboriladi');
       term.sep();
     },
-    offline: true,
+    local: true,
   },
   '/chats': { help: "chatlar ro'yxati", async run() { await loadDialogs(); printDialogs(state.dialogs); } },
   '/unread': { help: "o'qilmaganlar", async run() { await loadDialogs(); printDialogs(state.dialogs.filter((d) => d.unreadCount)); } },
@@ -164,6 +213,7 @@ const COMMANDS = {
   },
   '/back': {
     help: 'chatdan chiqish',
+    local: true,
     run() { state.cur = null; term.setPrompt('>'); refreshStatus(); term.dim('chat yopildi'); },
   },
   '/send': { args: 'matn', help: 'xabar yuborish', run: (arg) => send(arg) },
@@ -192,7 +242,9 @@ const COMMANDS = {
     async run(arg) {
       if (needChat()) return;
       if (!arg) { term.dim("/search so'z"); return; }
-      const r = await state.client.getMessages(state.cur.entity, { search: arg, limit: PAGE });
+      const d = state.cur;
+      const r = await net(state.client.getMessages(d.entity, { search: arg, limit: PAGE }));
+      if (state.cur !== d) return;
       term.sep(`qidiruv: ${arg}`); term.resetDay();
       [...r].reverse().forEach((m) => term.msg(m, dialogName(state.cur)));
       term.dim(`${r.length} ta topildi`);
@@ -202,17 +254,19 @@ const COMMANDS = {
     help: 'eskiroq xabarlar',
     async run() {
       if (needChat()) return;
-      const r = await state.client.getMessages(state.cur.entity, { limit: PAGE, offsetId: state.oldestId || 0 });
+      const d = state.cur;
+      const r = await net(state.client.getMessages(d.entity, { limit: PAGE, offsetId: state.oldestId || 0 }));
+      if (state.cur !== d) return;
       if (!r.length) { term.dim('boshqa xabar yo\'q'); return; }
       term.sep('eskiroq'); term.resetDay();
       printMessages([...r].reverse());
     },
   },
-  '/clear': { help: 'ekranni tozalash', run() { term.clear(); }, offline: true },
+  '/clear': { help: 'ekranni tozalash', run() { term.clear(); }, local: true },
   '/logout': {
     help: 'akkauntdan chiqish',
     async run() {
-      try { await state.client.invoke(new Api.auth.LogOut()); } catch { /* session may be dead already */ }
+      try { await net(state.client.invoke(new Api.auth.LogOut())); } catch { /* session may be dead already */ }
       await shutdown();
       store.clearSession();
       term.ok('chiqildi.');
@@ -227,7 +281,7 @@ const COMMANDS = {
       const a = await term.ask(`${what} o'chadi. "ha" deb yozing`);
       term.setPrompt(promptFor(state.cur));
       if (a.toLowerCase() !== 'ha') { term.dim('bekor qilindi'); return; }
-      if (isOnline()) { try { await state.client.invoke(new Api.auth.LogOut()); } catch { /* ignore */ } }
+      if (state.client && state.online) { try { await net(state.client.invoke(new Api.auth.LogOut())); } catch { /* ignore */ } }
       await shutdown();
       store.clearAll();
       term.ok("o'chirildi.");
@@ -237,27 +291,24 @@ const COMMANDS = {
 };
 
 async function exec(input) {
-  if (state.busy) { term.dim('kuting…'); return; }
-  term.line(`${term.prompt()} ${input}`, 'd echo');
   const name = input.split(/\s+/)[0];
   const isCmd = input.startsWith('/');
   const cmd = isCmd ? COMMANDS[name.toLowerCase()] : null;
+  // Local commands (/back, /clear, /help) never wait for the network.
+  if (state.busy && !(cmd && cmd.local)) { term.dim('oldingi buyruq bajarilmoqda, kuting… (/back, /clear ishlaydi)'); return; }
+  term.line(`${term.prompt()} ${input}`, 'd echo');
   if (isCmd && !cmd) { term.dim("noma'lum buyruq. /help"); return; }
-  if (!state.ready && !(cmd && cmd.offline)) { term.dim('ulanmagan. /reset yoki ilovani qayta oching'); return; }
-  if (!isOnline() && !(cmd && cmd.offline)) {
-    ensureConnected();
-    term.dim("tarmoq yo'q, qayta ulanmoqda… birozdan keyin qayta urinib ko'ring");
-    return;
+  if (cmd && cmd.local) { cmd.run(input.slice(name.length).trim()); return; }
+  if (!cmd || !cmd.offline) {
+    if (!state.ready) { term.dim('ulanmagan. /reset yoki ilovani qayta oching'); return; }
+    if (!state.online) { term.dim("aloqa yo'q, qayta ulanmoqda… Ulangach qayta urinib ko'ring"); return; }
   }
   state.busy = true; refreshStatus();
   try {
     if (isCmd) await cmd.run(input.slice(name.length).trim());
     else await send(input);
   } catch (e) {
-    if (e && e.message === 'TIMEOUT') {
-      term.err("javob kelmadi. Tarmoqni tekshiring; ulanish tiklanganda buyruq bajarilishi mumkin.");
-      ensureConnected();
-    } else term.err(errText(e));
+    term.err(errText(e));
   } finally {
     state.busy = false; refreshStatus();
   }
@@ -284,7 +335,8 @@ async function askCreds() {
 
 async function shutdown() {
   state.ready = false;
-  if (state.client) { try { await state.client.destroy(); } catch { /* ignore */ } }
+  state.online = false;
+  if (state.client) { try { await net(state.client.destroy()); } catch { /* ignore */ } }
   state.client = null;
   refreshStatus();
 }
@@ -311,16 +363,18 @@ async function main() {
   refreshStatus();
   term.acc(`terminalgram ${VERSION}`);
   term.dim('Telegram terminal klient. /help');
+  if (!store.encrypted()) term.err("tizimda kalitlar ombori (keyring) yo'q: sessiya saqlanmaydi, har safar qaytadan kirasiz");
 
   const creds = BUILT_IN || store.getCreds() || await askCreds();
   if (!store.getSession()) term.dim('Kirish: telefon raqamingiz va Telegram yuborgan kod.');
 
   const logger = new Logger(LogLevel.ERROR);
   state.client = new TelegramClient(new StringSession(store.getSession()), creds.apiId, creds.apiHash, {
-    connectionRetries: 5,
+    connectionRetries: Infinity, // keep reconnecting until the network is back
     useWSS: true,
     deviceModel: 'terminalgram',
-    systemVersion: (navigator.userAgent.match(/Android [\d.]+/) || ['web'])[0],
+    systemVersion: (window.terminalgramDesktop && window.terminalgramDesktop.system)
+      || (navigator.userAgent.match(/Android [\d.]+/) || ['web'])[0],
     appVersion: VERSION,
     baseLogger: logger,
   });
@@ -343,15 +397,14 @@ async function main() {
   // Persist only after a successful login, so wrong keys never get stuck in storage.
   if (!BUILT_IN) store.saveCreds(creds);
   store.saveSession(state.client.session.save());
-  // Every GramJS call (getDialogs, sendMessage, ...) goes through invoke. Without a
-  // time limit a request sent while the network is down never settles.
-  const invoke = state.client.invoke.bind(state.client);
-  state.client.invoke = (req, ...rest) => withTimeout(invoke(req, ...rest), REQ_TIMEOUT);
   state.ready = true;
-  lastOnline = isOnline();
-  watchConnection();
+  state.online = linkUp();
+  refreshStatus();
   term.setPrompt('>');
   state.client.addEventHandler(onNewMessage, new NewMessage({}));
+  setInterval(watchLink, 2000);
+  window.addEventListener('offline', watchLink);
+  window.addEventListener('online', onNetworkBack);
   term.ok('ulandi.');
   await exec('/chats');
 }
@@ -365,5 +418,6 @@ main().catch(async (e) => {
   else term.dim('qayta urinish uchun ilovani qayta oching, kalitlarni almashtirish uchun /reset');
   term.setPrompt('>');
   state.ready = false;
+  state.online = false;
   refreshStatus();
 });
