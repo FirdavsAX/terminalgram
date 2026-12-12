@@ -14,7 +14,7 @@ const PAGE = 20;
 
 const state = {
   client: null,
-  online: false,
+  ready: false,   // logged in; the socket itself may still be down
   dialogs: [],
   cur: null,      // open dialog
   oldestId: 0,    // smallest message id printed for the open chat (/more)
@@ -24,11 +24,51 @@ const state = {
 
 // Errors after which retrying the same login step is pointless.
 const FATAL_LOGIN = /API_ID_INVALID|API_ID_PUBLISHED_FLOOD|AUTH_RESTART|PHONE_NUMBER_BANNED|FLOOD_WAIT/;
+// A Telegram request that gets no answer in this time fails, so the input is freed again.
+const REQ_TIMEOUT = 25000;
+
+function withTimeout(promise, ms) {
+  let t;
+  const timer = new Promise((_, reject) => { t = setTimeout(() => reject(new Error('TIMEOUT')), ms); });
+  return Promise.race([promise, timer]).finally(() => clearTimeout(t));
+}
+
+// ---------- connection ----------
+// GramJS stops reconnecting after `connectionRetries` failed attempts and then
+// leaves pending requests waiting forever. This watchdog notices that and
+// connects again once the network is back.
+let reconnecting = null;
+function isOnline() { return !!(state.ready && state.client && state.client.connected); }
+function ensureConnected() {
+  if (!state.ready || !state.client || reconnecting) return reconnecting;
+  const sender = state.client._sender;
+  if (state.client.connected || (sender && sender.isConnecting)) return null;
+  if (navigator.onLine === false) return null;
+  reconnecting = state.client.connect()
+    .catch(() => false)
+    .finally(() => { reconnecting = null; refreshStatus(); });
+  return reconnecting;
+}
+let lastOnline = false;
+function watchConnection() {
+  const tick = () => {
+    ensureConnected();
+    const on = isOnline();
+    if (on !== lastOnline) {
+      lastOnline = on;
+      if (on) term.ok('ulanish tiklandi.'); else term.dim('ulanish uzildi, qayta ulanmoqda…');
+      refreshStatus();
+    }
+  };
+  setInterval(tick, 3000);
+  window.addEventListener('online', tick);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+}
 
 // ---------- status ----------
 function unreadTotal() { return state.dialogs.reduce((a, d) => a + (d.unreadCount || 0), 0); }
 function refreshStatus() {
-  term.setStatus({ online: state.online, unread: unreadTotal(), chat: state.cur ? dialogName(state.cur, 16) : '', busy: state.busy });
+  term.setStatus({ online: isOnline(), unread: unreadTotal(), chat: state.cur ? dialogName(state.cur, 16) : '', busy: state.busy });
 }
 function promptFor(d) { return d ? dialogName(d, 12).toLowerCase() + '>' : '>'; }
 
@@ -187,7 +227,7 @@ const COMMANDS = {
       const a = await term.ask(`${what} o'chadi. "ha" deb yozing`);
       term.setPrompt(promptFor(state.cur));
       if (a.toLowerCase() !== 'ha') { term.dim('bekor qilindi'); return; }
-      if (state.client && state.online) { try { await state.client.invoke(new Api.auth.LogOut()); } catch { /* ignore */ } }
+      if (isOnline()) { try { await state.client.invoke(new Api.auth.LogOut()); } catch { /* ignore */ } }
       await shutdown();
       store.clearAll();
       term.ok("o'chirildi.");
@@ -203,13 +243,21 @@ async function exec(input) {
   const isCmd = input.startsWith('/');
   const cmd = isCmd ? COMMANDS[name.toLowerCase()] : null;
   if (isCmd && !cmd) { term.dim("noma'lum buyruq. /help"); return; }
-  if (!state.online && !(cmd && cmd.offline)) { term.dim('ulanmagan. /reset yoki ilovani qayta oching'); return; }
+  if (!state.ready && !(cmd && cmd.offline)) { term.dim('ulanmagan. /reset yoki ilovani qayta oching'); return; }
+  if (!isOnline() && !(cmd && cmd.offline)) {
+    ensureConnected();
+    term.dim("tarmoq yo'q, qayta ulanmoqda… birozdan keyin qayta urinib ko'ring");
+    return;
+  }
   state.busy = true; refreshStatus();
   try {
     if (isCmd) await cmd.run(input.slice(name.length).trim());
     else await send(input);
   } catch (e) {
-    term.err(errText(e));
+    if (e && e.message === 'TIMEOUT') {
+      term.err("javob kelmadi. Tarmoqni tekshiring; ulanish tiklanganda buyruq bajarilishi mumkin.");
+      ensureConnected();
+    } else term.err(errText(e));
   } finally {
     state.busy = false; refreshStatus();
   }
@@ -235,7 +283,7 @@ async function askCreds() {
 }
 
 async function shutdown() {
-  state.online = false;
+  state.ready = false;
   if (state.client) { try { await state.client.destroy(); } catch { /* ignore */ } }
   state.client = null;
   refreshStatus();
@@ -295,7 +343,13 @@ async function main() {
   // Persist only after a successful login, so wrong keys never get stuck in storage.
   if (!BUILT_IN) store.saveCreds(creds);
   store.saveSession(state.client.session.save());
-  state.online = true;
+  // Every GramJS call (getDialogs, sendMessage, ...) goes through invoke. Without a
+  // time limit a request sent while the network is down never settles.
+  const invoke = state.client.invoke.bind(state.client);
+  state.client.invoke = (req, ...rest) => withTimeout(invoke(req, ...rest), REQ_TIMEOUT);
+  state.ready = true;
+  lastOnline = isOnline();
+  watchConnection();
   term.setPrompt('>');
   state.client.addEventHandler(onNewMessage, new NewMessage({}));
   term.ok('ulandi.');
@@ -310,6 +364,6 @@ main().catch(async (e) => {
   else if (/AUTH_KEY_UNREGISTERED|SESSION_REVOKED/.test(errText(e))) { store.clearSession(); term.dim('sessiya tugagan. Ilovani qayta oching va qaytadan kiring.'); }
   else term.dim('qayta urinish uchun ilovani qayta oching, kalitlarni almashtirish uchun /reset');
   term.setPrompt('>');
-  state.online = false;
+  state.ready = false;
   refreshStatus();
 });
