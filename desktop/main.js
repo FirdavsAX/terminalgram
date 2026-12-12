@@ -106,6 +106,9 @@ function createWindow() {
       additionalArguments: [`--tg-system=${systemName()}`],
     },
   });
+  // Like FLAG_SECURE on Android: screenshots, screen recording and screen sharing
+  // get a black or empty window instead of the chats (Windows and macOS; no effect on Linux).
+  win.setContentProtection(true);
   win.once('ready-to-show', () => win.show());
 
   // Never navigate away from the app or open new windows inside it.

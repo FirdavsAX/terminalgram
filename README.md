@@ -80,6 +80,8 @@ Sichqoncha: xabarni bosing → **↩ javob** / **✕ o'chirish**. Keng oynada xa
 
 Noutbuk uyqudan uyg'onganda yoki ekran qulfdan ochilganda ilova yangi ulanish ochadi va oradagi xabarlarni olib keladi (internet uzilib-qaytgandagidek).
 
+Ekran rasmi, ekran yozuvi va ekran ulashishda terminalgram oynasi qora yoki bo'sh chiqadi (Android'dagi kabi chatlar himoyasi; Windows'da ishlaydi, Linux'da ta'siri yo'q). Shu sababli oynaning skrinshotini olib bo'lmaydi.
+
 Sessiya operatsion tizim kalitlar ombori bilan shifrlanadi (Windows DPAPI, Linux libsecret/kwallet) va `secure-store.json` faylida turadi:
 
 - Windows: `%APPDATA%\terminalgram\`
