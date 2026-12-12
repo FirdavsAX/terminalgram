@@ -41,6 +41,8 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 | `/more` | eskiroq xabarlar |
 | `/back` | chatdan chiqish |
 | `/clear` | ekranni tozalash |
+| `/update` | yangi versiyani yuklab, o'rnatish (Android) |
+| `/version` | o'rnatilgan versiya |
 | `/logout` | akkauntdan chiqish |
 | `/reset` | sessiyani o'chirib, qaytadan kirish |
 | `/help` | yordam |
@@ -52,6 +54,16 @@ Yuklanganlar Android'da **Documents/terminalgram/<chat>/** papkasiga tushadi (Fa
 Ochiq chatdagi xabarlar qisqa `#N` raqam oladi: `#1` — yuklangan eng eski xabar, raqamlar vaqt bo'yicha o'sadi. `/more` eskiroq xabarlarni yuklasa, ekrandagi raqamlar o'z joyida yangilanadi. Javob berilgan xabar ostida asl xabardan parcha ko'rinadi: `↳ #3 Ali: zo'r. hisobotni…`.
 
 Xabarni **bosing** — ostida `↩ javob` / `✕ o'chirish` tugmalari chiqadi. O'chirishda tasdiq so'raladi: `ha` — hamma uchun, `men` — faqat sizda.
+
+## Yangilash
+
+Android ilova ishga tushganda GitHub'dagi oxirgi relizni tekshiradi (kuniga ko'pi bilan 2 marta). Yangi versiya bo'lsa `yangi versiya bor: 1.1.0. O'rnatish: /update` deb yozadi. `/update` APK ni yuklab, hajmi va SHA-256 ni tekshiradi, so'ng Android o'rnatish oynasini ochadi:
+
+- Birinchi marta Android "Ushbu manbadan ruxsat berish" ni so'raydi: yoqing va `/update` ni qayta yozing.
+- O'rnatishni har doim siz tasdiqlaysiz; Android faqat xuddi shu kalit bilan imzolangan APK ni qabul qiladi.
+- Sessiya va sozlamalar saqlanib qoladi.
+
+`v1.0.0` da bu imkoniyat yo'q: undan keyingi versiyani bir marta qo'lda o'rnating, keyin ilova o'zi taklif qiladi.
 
 ## O'rnatish (foydalanuvchilar uchun)
 
