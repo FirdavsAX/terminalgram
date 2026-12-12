@@ -1,7 +1,7 @@
 // terminalgram desktop: an Electron window around the same www/ app as Android.
 // The page has no Node access (contextIsolation + sandbox); the only bridge is
 // preload.js, which exposes an encrypted key/value store (safeStorage).
-const { app, BrowserWindow, Menu, ipcMain, net, protocol, safeStorage, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, net, powerMonitor, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -106,6 +106,9 @@ function createWindow() {
       additionalArguments: [`--tg-system=${systemName()}`],
     },
   });
+  // Like FLAG_SECURE on Android: screenshots, screen recording and screen sharing
+  // get a black or empty window instead of the chats (Windows and macOS; no effect on Linux).
+  win.setContentProtection(true);
   win.once('ready-to-show', () => win.show());
 
   // Never navigate away from the app or open new windows inside it.
@@ -138,6 +141,12 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     storeFile = path.join(app.getPath('userData'), 'secure-store.json');
+
+    // After sleep the WebSocket is usually dead but still looks open: tell the page,
+    // which opens a fresh one (same as the browser "online" event).
+    const wake = () => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('power:resume'));
+    powerMonitor.on('resume', wake);
+    powerMonitor.on('unlock-screen', wake);
 
     protocol.handle(SCHEME, (req) => {
       const u = new URL(req.url);

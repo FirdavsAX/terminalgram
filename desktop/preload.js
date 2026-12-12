@@ -16,4 +16,9 @@ contextBridge.exposeInMainWorld('terminalgramDesktop', {
     del: (k) => ipcRenderer.sendSync('store:del', k),
     info: () => ipcRenderer.sendSync('store:info'),
   },
+  // Called after the computer wakes up or the screen is unlocked. The callback gets
+  // no arguments: the IPC event object never reaches the page.
+  onResume: (cb) => {
+    if (typeof cb === 'function') ipcRenderer.on('power:resume', () => cb());
+  },
 });

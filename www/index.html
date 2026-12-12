@@ -54,6 +54,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #chips{display:flex;gap:6px;min-width:0}
 #chips button{flex:1 1 0;min-width:0;padding:0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:40px;background:none;border:1px solid #333;border-radius:2px;color:var(--dim);font:inherit;font-size:12px}
 #chips button:active{background:var(--sel);color:var(--fg)}
+/* wide (desktop) windows: keep messages at a readable line length; phones are narrower than this anyway */
+.msg{max-width:80ch}
+/* mouse: show what is clickable (no effect on touch screens) */
+@media (hover:hover){.row:hover,.msg:hover{background:var(--sel)}#chips button:hover,.acts button:hover{color:var(--fg);border-color:#555}}
 </style>
 </head>
 <body>
