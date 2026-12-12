@@ -22,7 +22,8 @@ APK — Capacitor WebView ichida ochiladigan `www/` ilova (qarang [web.md](web.m
 | --- | --- |
 | `capacitor.config.json` | `webDir: "www"`, `backgroundColor`, `allowMixedContent: false` |
 | `android/app/build.gradle` | imzolash va versiya **env'dan**; repoda secret yo'q |
-| `android/app/src/main/AndroidManifest.xml` | `allowBackup="false"`, `fullBackupContent="false"`, `dataExtractionRules`, faqat `INTERNET` ruxsati |
+| `android/app/src/main/AndroidManifest.xml` | `allowBackup="false"`, `fullBackupContent="false"`, `dataExtractionRules`, `INTERNET`; `/download` uchun `READ/WRITE_EXTERNAL_STORAGE` faqat `maxSdkVersion="29"` gacha va `requestLegacyExternalStorage` (Android 10) |
+| `@capacitor/filesystem` | `/download` fayllarni `Directory.Documents` ga yozadi. Android 11+ da ruxsat so'ralmaydi, 8–10 da birinchi yuklashda so'raladi. Plagin `npx cap sync` da (CI) ro'yxatga olinadi |
 | `res/xml/data_extraction_rules.xml` | cloud backup va device transfer'dan hamma narsa chiqarilgan: sessiya boshqa qurilmaga ko'chmaydi |
 | `MainActivity.java` | oddiy `BridgeActivity`, qo'shimcha kod yo'q |
 | `res/xml/file_paths.xml` | FileProvider (`external-path "."`), ilovada **ishlatilmaydi**, olib tashlash mumkin |
@@ -102,6 +103,7 @@ Agent o'zi teg qo'ymaydi va reliz chiqarmaydi, faqat so'ralganda.
 - **APK'ni olish:** Actions → Build APK → kerakli branch → Run workflow, so'ng Artifacts'dan `terminalgram-apk` ni yuklab o'rnating. Imzosiz debug APK imzolangan reliz ustiga o'rnatilmaydi: avval eskisini o'chirish kerak.
 - **Tarmoq uzilishi:** chat ochiq turganda internetni 1–2 daqiqaga o'chiring. Holat qatorida "ulanmoqda…" chiqishi kerak. Internet qaytgach "qayta ulandi." chiqib, o'tkazib yuborilgan xabarlar ko'rinishi va buyruqlar ishlashi kerak.
 - **Ilova fonga o'tib, qaytganda** ham xuddi shu tekshiriladi.
+- **Yuklash:** rasm va videoni `/download N` va `⬇ yuklash` tugmasi bilan yuklang. Fayl Fayllar ilovasida `Documents/terminalgram/<chat>/` da, rasm/video galereyada chiqishi kerak. Yuklash paytida boshqa buyruqlar ishlashi, internet uzilsa ~60 s da "yuklanmadi" chiqishi kerak. Android 8–10 da ruxsat oynasi chiqadi, rad etilsa tushunarli xato chiqishi kerak.
 - **Tor ekran va katta tizim shrifti:** yon tomonga toshish bo'lmasligi, `/help` va chatlar ro'yxati sig'ishi kerak.
 - **Yonboshlab (landscape) ushlanganda:** matn notch ostida qolmasligi kerak.
 
@@ -111,4 +113,5 @@ Agent o'zi teg qo'ymaydi va reliz chiqarmaydi, faqat so'ralganda.
 - Sessiya WebView `localStorage` da shifrlanmagan holda turadi (ilovaning yopiq papkasida, zaxira nusxasi olinmaydi). Android Keystore asosidagi shifrlash keyingi qadam bo'lishi mumkin.
 - Ishlatilmaydigan FileProvider (`file_paths.xml`) olib tashlanishi mumkin.
 - GitHub Actions versiyalari aniq commit SHA'siga mahkamlanmagan. Gradle wrapper'da `distributionSha256Sum` yo'q.
-- `/` prefiksi telefonda noqulay (qarang [web.md](web.md) → Keyingi rejalar).
+- Tugmalar (`/chats`, `/more` …) hali `/` bilan; yozishda `-` ham ishlaydi.
+- `/download` butun faylni xotirada ushlaydi (500 MB cheklov). Juda katta fayllar uchun bo'laklab yozish (`iterDownload` + `appendFile`) keyingi qadam.
