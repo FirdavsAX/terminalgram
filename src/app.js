@@ -400,6 +400,59 @@ const COMMANDS = {
   },
 };
 
+// ---------- /update (desktop only) ----------
+// The Electron bridge checks GitHub Releases and installs the new version in place.
+// Android has no bridge, so the command does not exist there (APK: Releases page).
+const updater = window.terminalgramDesktop && window.terminalgramDesktop.update;
+let progressLine = null;
+
+async function runUpdate() {
+  term.dim('yangilanish tekshirilmoqda…');
+  const r = await updater.check();
+  if (r.mode === 'dev') { term.dim(`ishlab chiqish rejimi (${r.current}): yangilanish faqat o'rnatilgan ilovada ishlaydi`); return; }
+  if (r.error) { term.err(`yangilanishni tekshirib bo'lmadi: ${r.error}`); return; }
+  if (!r.available) { term.ok(`eng so'nggi versiya o'rnatilgan (${r.current})`); return; }
+  term.acc(`yangi versiya: ${r.latest} (hozirgi: ${r.current})`);
+  if (r.mode !== 'auto') {
+    const a = await term.ask("bu nusxa (portable) o'zini yangilay olmaydi. Releases sahifasi brauzerda ochilsinmi? \"ha\" deb yozing");
+    term.setPrompt(promptFor(state.cur));
+    if (a.toLowerCase() === 'ha') await updater.openReleases();
+    return;
+  }
+  const a = await term.ask('yuklab olib o\'rnatilsinmi? Ilova qayta ishga tushadi, sessiya saqlanadi. "ha" deb yozing');
+  term.setPrompt(promptFor(state.cur));
+  if (a.toLowerCase() !== 'ha') { term.dim('bekor qilindi'); return; }
+  progressLine = term.dim('yuklanmoqda… 0%');
+  const d = await updater.download();
+  if (d.error) { term.err(`yuklab bo'lmadi: ${d.error}`); return; }
+  progressLine.textContent = 'yuklanmoqda… 100%';
+  term.ok("yuklab olindi. Ilova yopilib, yangi versiya o'rnatiladi va o'zi qayta ochiladi…");
+  await new Promise((res) => setTimeout(res, 1200));
+  await updater.install();
+}
+
+/** Login prompt that also takes /update, so an old version that can't log in can still update. */
+async function askLogin(label, opts) {
+  for (;;) {
+    const v = await term.ask(label, opts);
+    if (!updater || v.toLowerCase() !== '/update') return v;
+    try { await runUpdate(); } catch (e) { term.err(errText(e)); }
+  }
+}
+
+// Quiet check at start: only says something when there is a new version.
+async function hintUpdate() {
+  try {
+    const r = await updater.check();
+    if (r.available) term.acc(`yangi versiya bor: ${r.latest} (hozirgi: ${r.current}). O'rnatish: /update`);
+  } catch { /* no hint */ }
+}
+
+if (updater) {
+  COMMANDS['/update'] = { help: "yangi versiyani yuklab o'rnatish", offline: true, run: runUpdate };
+  updater.onProgress((p) => { if (progressLine) progressLine.textContent = `yuklanmoqda… ${p}%`; });
+}
+
 async function exec(input) {
   const name = input.split(/\s+/)[0];
   const isCmd = input.startsWith('/');
@@ -430,7 +483,7 @@ async function askCreds() {
   term.dim('api_id va api_hash ni kiriting. Ular faqat shu qurilmada saqlanadi.');
   let apiId;
   for (;;) {
-    apiId = parseInt(await term.ask('api_id', { mode: 'numeric' }), 10);
+    apiId = parseInt(await askLogin('api_id', { mode: 'numeric' }), 10);
     if (isValidApiId(apiId)) break;
     term.err("api_id faqat raqamlardan iborat bo'lishi kerak");
   }
@@ -476,6 +529,7 @@ async function main() {
   term.acc(`terminalgram ${VERSION}`);
   term.dim('Telegram terminal klient. /help');
   if (!store.encrypted()) term.err("tizimda kalitlar ombori (keyring) yo'q: sessiya saqlanmaydi, har safar qaytadan kirasiz");
+  if (updater) setTimeout(hintUpdate, 3000);
 
   const creds = BUILT_IN || store.getCreds() || await askCreds();
   if (!store.getSession()) term.dim('Kirish: telefon raqamingiz va Telegram yuborgan kod.');
@@ -494,8 +548,8 @@ async function main() {
   term.dim('ulanmoqda…');
   let fatal = null;
   await state.client.start({
-    phoneNumber: () => term.ask('telefon (+998...)', { mode: 'tel' }),
-    phoneCode: () => term.ask('Telegram kodi', { mode: 'numeric' }),
+    phoneNumber: () => askLogin('telefon (+998...)', { mode: 'tel' }),
+    phoneCode: () => askLogin('Telegram kodi', { mode: 'numeric' }),
     password: (hint) => term.ask('2FA parol' + (hint ? ` (${hint})` : ''), { secret: true }),
     onError: async (e) => {
       const msg = errText(e);

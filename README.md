@@ -41,6 +41,7 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 | `/clear` | ekranni tozalash |
 | `/logout` | akkauntdan chiqish |
 | `/reset` | sessiyani o'chirib, qaytadan kirish |
+| `/update` | yangi versiyani yuklab o'rnatish (faqat desktop) |
 | `/help` | yordam |
 
 Ochiq chatdagi xabarlar qisqa `#N` raqam oladi: `#1` — yuklangan eng eski xabar, raqamlar vaqt bo'yicha o'sadi. `/more` eskiroq xabarlarni yuklasa, ekrandagi raqamlar o'z joyida yangilanadi. Javob berilgan xabar ostida asl xabardan parcha ko'rinadi: `↳ #3 Ali: zo'r. hisobotni…`.
@@ -88,6 +89,14 @@ Sessiya operatsion tizim kalitlar ombori bilan shifrlanadi (Windows DPAPI, Linux
 - Linux: `~/.config/terminalgram/`
 
 Linux'da kalitlar ombori bo'lmasa sessiya saqlanmaydi va har safar qaytadan kirasiz (ilova buni ogohlantiradi). Ilova faqat bitta nusxada ochiladi.
+
+### Yangilash: `/update`
+
+Qayta o'rnatish shart emas. Ilova ochilganda eng so'nggi GitHub Release'ni tekshiradi va yangi versiya bo'lsa `yangi versiya bor … O'rnatish: /update` deb yozadi. `/update` → `ha` deganda yangi installer yuklab olinadi (`latest.yml` dagi sha512 bilan tekshiriladi), ilova yopiladi, yangi versiya o'sha papkaga jim o'rnatiladi va o'zi qayta ochiladi. Sessiya va kalitlar saqlanib qoladi. `/update` kirish (api_id, telefon, kod) so'ralayotganda ham ishlaydi.
+
+- **Installer** (`-setup.exe`) va **Linux AppImage**: o'zi yangilanadi.
+- **Portable** `.exe` o'zini almashtira olmaydi: `/update` yangi versiya borligini aytadi va Releases sahifasini ochishni taklif qiladi.
+- Yangilanish faqat GitHub Release orqali keladi: `v*` teg → Actions fayllarni (`latest.yml` bilan) release'ga qo'shadi. Release chiqqandan keyin desktop fayllari ~10–15 daqiqada qo'shiladi; undan oldin `/update` "fayllar hali yuklanmagan" deydi.
 
 ### Kompyuterda ishga tushirish
 
@@ -150,7 +159,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-GitHub Actions bir necha daqiqada imzolangan APK ni, so'ng desktop fayllarini (`.exe`, `.AppImage`) yig'ib, o'sha release sahifasiga qo'shadi. `main` ga har bir push esa sinov uchun APK ni **Actions → Build APK → Artifacts** ga qo'yadi.
+GitHub Actions bir necha daqiqada imzolangan APK ni, so'ng desktop fayllarini (`.exe`, `.AppImage`, `/update` uchun `latest*.yml` va `.blockmap`) yig'ib, o'sha release sahifasiga qo'shadi. O'rnatilgan desktop ilovalar uni `/update` bilan oladi. `main` ga har bir push esa sinov uchun APK ni **Actions → Build APK → Artifacts** ga qo'yadi.
 
 ### Kompyuterda yig'ish
 
@@ -186,6 +195,7 @@ desktop/        Electron: main.js (oyna, shifrlangan saqlash), preload.js, elect
 - Kalitsiz yig'ilgan versiyada foydalanuvchi kiritgan `api_id`/`api_hash` faqat muvaffaqiyatli logindan keyin saqlanadi.
 - Release APK keystore bilan imzolanadi; keystore va parollar ham faqat GitHub Secrets da.
 - Desktop'da sessiya OS kalitlar ombori bilan shifrlanadi (Electron `safeStorage`). Sahifada Node.js yo'q (`contextIsolation`, `sandbox`), boshqa saytga o'tish va yangi oyna ochish bloklangan.
+- Desktop `/update` faqat shu repo'ning GitHub Release'idan HTTPS orqali yuklaydi va faylni `latest.yml` dagi sha512 bilan tekshiradi. Installer imzolanmagan, shuning uchun yangilanishga ishonch GitHub repo va reliz huquqlariga bog'liq: reliz qila oladigan har kim yangilanish chiqara oladi.
 - Android zaxira nusxasi (`allowBackup`, cloud backup, device transfer) o'chirilgan: sessiya boshqa qurilmaga ko'chmaydi.
 - `index.html` da qat'iy Content-Security-Policy: skriptlar faqat ilovaning o'zidan, tarmoq faqat `wss://*.web.telegram.org` ga.
 - Barcha matn `textContent` orqali chiqariladi (HTML injection yo'q).
