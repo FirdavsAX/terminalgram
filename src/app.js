@@ -365,7 +365,8 @@ async function openInstaller() {
 }
 
 async function runUpdate() {
-  if (!updater.supported()) { term.dim(`ilova ichida yangilash faqat Android'da. Yangi versiyalar: ${updater.RELEASES_PAGE}`); return; }
+  if (desk) return runDesktopUpdate();
+  if (!updater.supported()) { term.dim(`ilova ichida yangilash faqat Android va desktop ilovada. Yangi versiyalar: ${updater.RELEASES_PAGE}`); return; }
   if (updating) { term.dim('yangilanish allaqachon yuklanmoqda…'); return; }
   const { versionName } = await updater.installed();
   const rel = await updater.latest();
@@ -390,6 +391,7 @@ async function runUpdate() {
 
 /** Once at startup, quietly: a line about a new release, never an install. */
 async function announceUpdate() {
+  if (desk) return hintDesktopUpdate();
   try {
     const u = await updater.checkQuietly();
     if (u) term.acc(`yangi versiya bor: ${u.next.version} (hozir ${u.current}). O'rnatish: /update`);
@@ -561,7 +563,7 @@ const COMMANDS = {
   '/clear': { help: 'ekranni tozalash', run() { term.clear(); }, local: true },
   '/version': { help: 'versiya', local: true, async run() { let v = VERSION; try { if (updater.supported()) v = (await updater.installed()).versionName; } catch { /* web build version */ } term.dim(`terminalgram ${v}`); } },
   '/update': {
-    help: 'yangi versiyani yuklab, o\'rnatish (Android)',
+    help: 'yangi versiyani yuklab, o\'rnatish',
     offline: true, // needs GitHub, not Telegram
     run: () => runUpdate(),
   },
@@ -592,15 +594,15 @@ const COMMANDS = {
   },
 };
 
-// ---------- /update (desktop only) ----------
+// ---------- /update on desktop ----------
 // The Electron bridge checks GitHub Releases and installs the new version in place.
-// Android has no bridge, so the command does not exist there (APK: Releases page).
-const updater = window.terminalgramDesktop && window.terminalgramDesktop.update;
+// runUpdate()/announceUpdate() above send the desktop app here; Android uses update.js.
+const desk = window.terminalgramDesktop && window.terminalgramDesktop.update;
 let progressLine = null;
 
-async function runUpdate() {
+async function runDesktopUpdate() {
   term.dim('yangilanish tekshirilmoqda…');
-  const r = await updater.check();
+  const r = await desk.check();
   if (r.mode === 'dev') { term.dim(`ishlab chiqish rejimi (${r.current}): yangilanish faqat o'rnatilgan ilovada ishlaydi`); return; }
   if (r.error) { term.err(`yangilanishni tekshirib bo'lmadi: ${r.error}`); return; }
   if (!r.available) { term.ok(`eng so'nggi versiya o'rnatilgan (${r.current})`); return; }
@@ -608,41 +610,40 @@ async function runUpdate() {
   if (r.mode !== 'auto') {
     const a = await term.ask("bu nusxa (portable) o'zini yangilay olmaydi. Releases sahifasi brauzerda ochilsinmi? \"ha\" deb yozing");
     term.setPrompt(promptFor(state.cur));
-    if (a.toLowerCase() === 'ha') await updater.openReleases();
+    if (a.toLowerCase() === 'ha') await desk.openReleases();
     return;
   }
   const a = await term.ask('yuklab olib o\'rnatilsinmi? Ilova qayta ishga tushadi, sessiya saqlanadi. "ha" deb yozing');
   term.setPrompt(promptFor(state.cur));
   if (a.toLowerCase() !== 'ha') { term.dim('bekor qilindi'); return; }
   progressLine = term.dim('yuklanmoqda… 0%');
-  const d = await updater.download();
+  const d = await desk.download();
   if (d.error) { term.err(`yuklab bo'lmadi: ${d.error}`); return; }
   progressLine.textContent = 'yuklanmoqda… 100%';
   term.ok("yuklab olindi. Ilova yopilib, yangi versiya o'rnatiladi va o'zi qayta ochiladi…");
   await new Promise((res) => setTimeout(res, 1200));
-  await updater.install();
+  await desk.install();
 }
 
 /** Login prompt that also takes /update, so an old version that can't log in can still update. */
 async function askLogin(label, opts) {
   for (;;) {
     const v = await term.ask(label, opts);
-    if (!updater || v.toLowerCase() !== '/update') return v;
+    if (v.toLowerCase() !== '/update' || !(desk || updater.supported())) return v;
     try { await runUpdate(); } catch (e) { term.err(errText(e)); }
   }
 }
 
 // Quiet check at start: only says something when there is a new version.
-async function hintUpdate() {
+async function hintDesktopUpdate() {
   try {
-    const r = await updater.check();
+    const r = await desk.check();
     if (r.available) term.acc(`yangi versiya bor: ${r.latest} (hozirgi: ${r.current}). O'rnatish: /update`);
   } catch { /* no hint */ }
 }
 
-if (updater) {
-  COMMANDS['/update'] = { help: "yangi versiyani yuklab o'rnatish", offline: true, run: runUpdate };
-  updater.onProgress((p) => { if (progressLine) progressLine.textContent = `yuklanmoqda… ${p}%`; });
+if (desk) {
+  desk.onProgress((p) => { if (progressLine) progressLine.textContent = `yuklanmoqda… ${p}%`; });
 }
 
 async function exec(input) {
@@ -728,7 +729,6 @@ async function main() {
   term.dim('Telegram terminal klient. /help');
   setTimeout(announceUpdate, 3000);
   if (!store.encrypted()) term.err("tizimda kalitlar ombori (keyring) yo'q: sessiya saqlanmaydi, har safar qaytadan kirasiz");
-  if (updater) setTimeout(hintUpdate, 3000);
 
   const creds = BUILT_IN || store.getCreds() || await askCreds();
   if (!store.getSession()) term.dim('Kirish: telefon raqamingiz va Telegram yuborgan kod.');
