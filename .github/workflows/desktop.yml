@@ -11,25 +11,29 @@ concurrency:
 permissions:
   contents: read
 
+# Secrets are given only to the steps that need them (never job-wide), so
+# third-party code run by npm or electron-builder sees as little as possible.
 jobs:
   build:
     name: build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
     # Windows is the main target; the Linux build is best-effort.
     continue-on-error: ${{ matrix.os != 'windows-latest' }}
-    env:
-      # Telegram API key for the whole app (same secrets as apk.yml). Empty -> users enter their own.
-      TG_API_ID: ${{ secrets.TG_API_ID }}
-      TG_API_HASH: ${{ secrets.TG_API_HASH }}
+    outputs:
+      api: ${{ steps.build.outputs.api }}
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false # no GITHUB_TOKEN left in .git/config
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
 
@@ -42,11 +46,26 @@ jobs:
           fi
           echo "APP_VERSION=$name" >> "$GITHUB_ENV"
           echo "version: $name"
-          [ -n "$TG_API_ID" ] || echo "::warning::TG_API_ID secret yo'q: foydalanuvchi o'z api_id sini kiritishi kerak bo'ladi."
 
-      - run: npm ci
-      - run: npm run build
+      # No install scripts at the root: a compromised dependency can't run code here.
+      - run: npm ci --ignore-scripts
 
+      - name: Build web
+        id: build
+        env:
+          # Telegram API key for the whole app (same secrets as apk.yml). Empty -> users enter their own.
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          if [ -n "$TG_API_ID" ]; then
+            echo "api=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::TG_API_ID secret yo'q: foydalanuvchi o'z api_id sini kiritishi kerak bo'ladi."
+          fi
+          npm run build
+
+      # desktop/ needs its install scripts: Electron downloads its binary in postinstall.
+      # No secret is in the environment of this step.
       - name: Electron
         working-directory: desktop
         env:
@@ -63,22 +82,21 @@ jobs:
             desktop/dist/*.exe
             desktop/dist/*.AppImage
 
+  # Separate job: only this one can write to the repo, and it runs no npm code.
+  # It adds the files to the GitHub Release of this tag. apk.yml creates that release;
+  # this job never creates it (two "gh release create" at once would race), it waits for it.
   release:
-    # Adds the files to the GitHub Release of this tag. apk.yml creates that release;
-    # this job never creates it (two "gh release create" at once would race), it waits for it.
     if: startsWith(github.ref, 'refs/tags/v') && !cancelled() && needs.build.result != 'skipped'
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TG_API_ID: ${{ secrets.TG_API_ID }}
     steps:
       - name: Check secrets
+        env:
+          API: ${{ needs.build.outputs.api }}
         run: |
-          if [ -z "$TG_API_ID" ]; then
+          if [ "$API" != 1 ]; then
             echo "::error::Release uchun TG_API_* secretlari kerak."
             exit 1
           fi
@@ -89,12 +107,16 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # File names are found here, never passed as job outputs: GitHub drops outputs that look like a secret.
       - name: Files
         run: |
           ls -la dist
           ls dist/*-setup.exe dist/*-portable.exe >/dev/null || { echo "::error::Windows fayllari yo'q."; exit 1; }
 
       - name: Wait for the release (created by apk.yml)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           for i in $(seq 1 90); do
             if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
@@ -108,4 +130,7 @@ jobs:
           exit 1
 
       - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
