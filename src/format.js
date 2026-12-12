@@ -27,6 +27,12 @@ export function shortTime(sec) {
 // Strip control chars so a chat title can't break the fixed-width layout.
 export function clean(s) { return String(s ?? '').replace(/[\u0000-\u001f\u007f‎‏‪-‮]/g, ' '); }
 
+// Message bodies keep their line breaks and tabs, but lose bidi overrides/isolates
+// (U+202A-202E, U+2066-2069) that could visually reverse text, e.g. "fdp.exe".
+export function cleanBody(s) {
+  return String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '');
+}
+
 export function dialogName(d, max = 20) { return clean(d.title || d.name || '?').slice(0, max); }
 
 export function mediaTag(m) {
@@ -41,7 +47,7 @@ export function mediaTag(m) {
 
 export function msgText(m) {
   const tag = mediaTag(m);
-  const t = m.message || '';
+  const t = cleanBody(m.message);
   return [tag, t].filter(Boolean).join(' ') || '[xabar]';
 }
 

@@ -67,8 +67,8 @@ function printDialogs(list) {
   list.forEach((d) => {
     const i = state.dialogs.indexOf(d) + 1;
     const un = d.unreadCount ? '+' + d.unreadCount : '';
-    const text = `${String(i).padStart(2)} ${dialogName(d).padEnd(20)}${un.padStart(5)} ${shortTime(d.date).padStart(5)}`;
-    term.row(text, d.unreadCount > 0, () => exec('/open ' + i));
+    const cells = [[String(i), 'ix'], [dialogName(d, 64), 'grow'], [un, 'un'], [shortTime(d.date), 'tm']];
+    term.row(cells, d.unreadCount > 0, () => exec('/open ' + i));
   });
   term.sep();
   term.dim(`${unreadTotal()} unread / ${state.dialogs.length} chats`);
@@ -199,7 +199,7 @@ const COMMANDS = {
     help: 'yordam',
     run() {
       term.sep('buyruqlar');
-      Object.entries(COMMANDS).forEach(([name, c]) => term.line(`${(name + (c.args ? ' ' + c.args : '')).padEnd(18)}${c.help}`, 'hl'));
+      Object.entries(COMMANDS).forEach(([name, c]) => term.help(name + (c.args ? ' ' + c.args : ''), c.help));
       term.dim('oddiy matn ochiq chatga yuboriladi');
       term.sep();
     },

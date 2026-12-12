@@ -41,10 +41,17 @@ export const term = {
   acc(t) { return term.line(t, 'a'); },
   ok(t) { return term.line(t, 'ok'); },
   err(t) { return term.line('xato: ' + t, 'err'); },
+  // Dashes run past any screen width; CSS clips them at the edge, so no sideways scroll.
   sep(label = '') {
-    const w = 44;
-    const t = label ? `-- ${label} ${'-'.repeat(Math.max(2, w - label.length - 4))}` : '-'.repeat(w);
+    const t = (label ? `-- ${label} ` : '') + '-'.repeat(240);
     return term.line(t, 'd sep');
+  },
+
+  /** /help line: command column + description (wraps on narrow screens). */
+  help(cmd, text) {
+    const n = el('div', 'hl');
+    n.append(el('span', 'c', cmd), el('span', 't', text));
+    return append(n);
   },
   clear() { out.textContent = ''; lastDay = ''; },
   resetDay() { lastDay = ''; },
@@ -97,8 +104,11 @@ export const term = {
 
   setInput(text) { inp.value = text; inp.focus(); inp.setSelectionRange(text.length, text.length); },
 
-  row(text, highlight, onClick) {
-    const n = el('div', 'ln row' + (highlight ? ' a' : ''), text);
+  /** Tappable row. `cells` is a string or a list of [text, class]; class "grow" takes the free width. */
+  row(cells, highlight, onClick) {
+    const n = el('div', 'ln row' + (highlight ? ' a' : ''));
+    if (typeof cells === 'string') n.textContent = cells;
+    else cells.forEach(([t, cls]) => n.append(el('span', cls, t)));
     n.tabIndex = 0;
     n.setAttribute('role', 'button');
     n.addEventListener('click', onClick);
