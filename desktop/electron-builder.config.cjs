@@ -27,6 +27,10 @@ module.exports = {
   asar: true,
   electronLanguages: ['en-US'],
 
+  // /update reads the newest GitHub Release (latest.yml / latest-linux.yml). CI only builds
+  // here (--publish never); desktop.yml uploads the files, including the .yml, to the release.
+  publish: [{ provider: 'github', owner: 'FirdavsAX', repo: 'terminalgram', releaseType: 'release' }],
+
   win: {
     target: [
       { target: 'nsis', arch: ['x64'] },

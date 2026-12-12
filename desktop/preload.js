@@ -21,4 +21,14 @@ contextBridge.exposeInMainWorld('terminalgramDesktop', {
   onResume: (cb) => {
     if (typeof cb === 'function') ipcRenderer.on('power:resume', () => cb());
   },
+  // /update: GitHub Releases. Only plain data crosses the bridge.
+  update: {
+    check: () => ipcRenderer.invoke('update:check'),
+    download: () => ipcRenderer.invoke('update:download'),
+    install: () => ipcRenderer.invoke('update:install'),
+    openReleases: () => ipcRenderer.invoke('update:releases'),
+    onProgress: (cb) => {
+      if (typeof cb === 'function') ipcRenderer.on('update:progress', (_e, p) => cb(Number(p) || 0));
+    },
+  },
 });

@@ -81,6 +81,68 @@ ipcMain.on('store:info', (e) => {
   e.returnValue = { encrypted: encryptionStrong() };
 });
 
+// ---------- updates (GitHub Releases) ----------
+// /update in the page: check the latest release, download the installer it lists
+// in latest.yml (checked against its sha512), then quit and install it in place.
+const RELEASES_URL = 'https://github.com/FirdavsAX/terminalgram/releases/latest';
+let updater = null;
+
+function updateMode() {
+  if (!app.isPackaged) return 'dev';                           // npm start
+  if (process.env.PORTABLE_EXECUTABLE_FILE) return 'portable'; // a portable exe can't replace itself
+  if (process.platform === 'linux' && !process.env.APPIMAGE) return 'manual';
+  return 'auto';
+}
+
+function getUpdater() {
+  if (updater) return updater;
+  ({ autoUpdater: updater } = require('electron-updater'));
+  updater.autoDownload = false;         // only when the user says "ha"
+  updater.autoInstallOnAppQuit = false;
+  updater.allowPrerelease = false;
+  updater.allowDowngrade = false;
+  updater.logger = null;
+  updater.on('download-progress', (p) => {
+    BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('update:progress', Math.floor(p.percent || 0)));
+  });
+  return updater;
+}
+
+function updateError(err) {
+  const m = String((err && err.message) || err).split('\n')[0];
+  if (/latest(-linux)?\.yml|404/i.test(m)) return "yangi reliz fayllari hali yuklanmagan. Birozdan keyin qayta urinib ko'ring";
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|ERR_INTERNET|ERR_NAME|net::/i.test(m)) return "internetga ulanib bo'lmadi";
+  return m.slice(0, 200);
+}
+
+ipcMain.handle('update:check', async (e) => {
+  if (!fromApp(e)) return { error: 'forbidden' };
+  const mode = updateMode();
+  const current = app.getVersion();
+  if (mode === 'dev') return { mode, current };
+  try {
+    const r = await getUpdater().checkForUpdates();
+    return { mode, current, latest: r && r.updateInfo ? r.updateInfo.version : current, available: !!(r && r.isUpdateAvailable) };
+  } catch (err) {
+    return { mode, current, error: updateError(err) };
+  }
+});
+ipcMain.handle('update:download', async (e) => {
+  if (!fromApp(e) || updateMode() !== 'auto') return { error: 'forbidden' };
+  try { await getUpdater().downloadUpdate(); return { ok: true }; } catch (err) { return { error: updateError(err) }; }
+});
+ipcMain.handle('update:install', (e) => {
+  if (!fromApp(e) || updateMode() !== 'auto' || !updater) return { error: 'forbidden' };
+  // Silent install into the same folder, then start the new version.
+  setImmediate(() => updater.quitAndInstall(true, true));
+  return { ok: true };
+});
+ipcMain.handle('update:releases', (e) => {
+  if (!fromApp(e)) return false;
+  shell.openExternal(RELEASES_URL);
+  return true;
+});
+
 // ---------- window ----------
 function systemName() {
   const p = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' }[process.platform] || process.platform;
