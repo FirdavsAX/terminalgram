@@ -1,5 +1,4 @@
 // Replaces the "telegram" packages with an in-memory fake, so davs can be tested without an account.
-const Module = require('module');
 const fs = require('fs');
 const NOW = Math.floor(Date.now() / 1000);
 const mk = (id, text, o = {}) => ({ id, message: text, date: NOW - (100 - id) * 60, out: false, sender: { firstName: 'Ali' }, chatId: 'c1', ...o });
@@ -25,12 +24,11 @@ class Client {
   async deleteMessages() {}
   addEventHandler() {}
 }
-const fake = {
-  telegram: { TelegramClient: Client, Api: { auth: { LogOut: class {} } } },
-  'telegram/sessions': { StringSession: class { constructor(s) { this.s = s; } } },
-  'telegram/events': { NewMessage: class {} },
-  'telegram/extensions': { Logger: class {} },
-  'telegram/extensions/Logger': { LogLevel: { NONE: 0 } },
+globalThis.__DAVS_TEST_GRAM__ = {
+  TelegramClient: Client,
+  Api: { auth: { LogOut: class {} } },
+  StringSession: class { constructor(s) { this.s = s; } },
+  NewMessage: class {},
+  Logger: class {},
+  LogLevel: { NONE: 0 },
 };
-const load = Module._load;
-Module._load = function (req, ...r) { return fake[req] || load.call(this, req, ...r); };

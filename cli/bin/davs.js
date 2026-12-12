@@ -75,11 +75,14 @@ async function repl() {
   return 0;
 }
 
-const argv = process.argv.slice(2);
 // GramJS reports some background network errors (for example TIMEOUT in its update loop) as
 // unhandled rejections; they must not kill a running session.
 process.on('unhandledRejection', (e) => { if (!/TIMEOUT|CONNECTION|Not connected/i.test(errText(e))) note(`xato: ${errText(e)}`); });
 process.on('SIGINT', () => { shutdown().finally(() => process.exit(130)); });
-const code = argv.length ? await oneShot(argv) : await repl();
-// Let piped output drain before exiting (process.exit could cut it off).
-process.stdout.write('', () => process.stderr.write('', () => process.exit(code)));
+async function main() {
+  const argv = process.argv.slice(2);
+  const code = argv.length ? await oneShot(argv) : await repl();
+  // Let piped output drain before exiting (process.exit could cut it off).
+  process.stdout.write('', () => process.stderr.write('', () => process.exit(code)));
+}
+main().catch((e) => { err(errText(e)); process.exit(1); });

@@ -3,10 +3,27 @@
   "version": "1.0.0",
   "description": "terminalgram for the Windows terminal (cmd / PowerShell): the davs command",
   "type": "module",
-  "bin": { "davs": "bin/davs.js" },
-  "files": ["bin", "src"],
-  "scripts": { "test": "node test/run.mjs" },
-  "engines": { "node": ">=22" },
+  "bin": {
+    "davs": "bin/davs.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "scripts": {
+    "test": "node test/run.mjs",
+    "build": "node build.mjs",
+    "build:exe": "node build.mjs --exe"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "license": "Apache-2.0",
-  "dependencies": { "telegram": "^2.26.22" }
+  "dependencies": {
+    "telegram": "^2.26.22"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
+  }
 }

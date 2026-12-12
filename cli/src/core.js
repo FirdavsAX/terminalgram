@@ -2,7 +2,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import {
   dialogName, shortTime, hhmm, dayKey, dayLabel, errText, clean, msgText, senderName,
   mediaInfo, formatSize, extForMime, safeFileName,
@@ -10,8 +9,31 @@ import {
 import { store, encrypted, isValidApiId, isValidApiHash, loadState, saveState, clearState } from './store.js';
 import { dim, bold, green, cyan, yellow, print, say, note, ok, err, sep, ask, progress, endProgress, inputClosed } from './ui.js';
 
-const require = createRequire(import.meta.url);
-const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+// Set by cli/build.mjs for the single-file release build (the key comes from GitHub Secrets, never from git).
+/* global __DAVS_VERSION__, __TG_API_ID__, __TG_API_HASH__ */
+const VERSION = typeof __DAVS_VERSION__ !== 'undefined'
+  ? __DAVS_VERSION__
+  : JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+const BUILT_IN = typeof __TG_API_ID__ !== 'undefined' && __TG_API_ID__ ? { apiId: __TG_API_ID__, apiHash: __TG_API_HASH__ } : null;
+
+// GramJS is loaded on demand (local commands like -help stay instant). Written as static
+// import() calls so the bundler can include it. The packages are CommonJS without an exports map.
+let gramMod = null;
+async function gram() {
+  if (gramMod) return gramMod;
+  if (globalThis.__DAVS_TEST_GRAM__) return (gramMod = globalThis.__DAVS_TEST_GRAM__);   // test seam: fake client
+  const pick = (m) => m.default ?? m;
+  const t = pick(await import('telegram'));
+  gramMod = {
+    TelegramClient: t.TelegramClient,
+    Api: t.Api,
+    StringSession: pick(await import('telegram/sessions/index.js')).StringSession,
+    Logger: pick(await import('telegram/extensions/index.js')).Logger,
+    LogLevel: pick(await import('telegram/extensions/Logger.js')).LogLevel,
+    NewMessage: pick(await import('telegram/events/index.js')).NewMessage,
+  };
+  return gramMod;
+}
 const PAGE = 20;
 const NET_TIMEOUT = 20000;
 const FATAL_LOGIN = /API_ID_INVALID|API_ID_PUBLISHED_FLOOD|AUTH_RESTART|PHONE_NUMBER_BANNED|FLOOD_WAIT/;
@@ -86,13 +108,10 @@ async function askCreds() {
 
 export async function connect() {
   if (st.client) return st.client;
-  const { TelegramClient } = require('telegram');
-  const { StringSession } = require('telegram/sessions');
-  const { Logger } = require('telegram/extensions');
-  const { LogLevel } = require('telegram/extensions/Logger');
+  const { TelegramClient, StringSession, Logger, LogLevel } = await gram();
 
   const fromEnv = envCreds();
-  const creds = fromEnv || store.getCreds() || await askCreds();
+  const creds = fromEnv || store.getCreds() || BUILT_IN || await askCreds();
   if (!store.getSession()) note('Kirish: telefon raqamingiz va Telegram yuborgan kod.');
   const client = new TelegramClient(new StringSession(store.getSession()), creds.apiId, creds.apiHash, {
     connectionRetries: st.repl ? Infinity : 5,
@@ -115,8 +134,9 @@ export async function connect() {
   });
   if (fatal) { try { await client.destroy(); } catch { /* ignore */ } throw fatal; }
   // Save only after a successful login, so wrong keys never get stuck in storage.
-  if (!fromEnv) store.saveCreds(creds);
-  store.saveSession(client.session.save());
+  if (!fromEnv && creds !== BUILT_IN) store.saveCreds(creds);
+  const session = client.session.save();
+  if (session !== store.getSession()) store.saveSession(session);   // each save costs one PowerShell run
   st.client = client;
   return client;
 }
@@ -483,7 +503,7 @@ export const COMMANDS = {
   logout: {
     help: 'akkauntdan chiqish',
     async run() {
-      const { Api } = require('telegram');
+      const { Api } = await gram();
       try { await net((await connect()).invoke(new Api.auth.LogOut())); } catch { /* session may be dead */ }
       await shutdown(); store.clearSession(); clearState();
       st.chat = null; st.dialogs = [];
@@ -495,7 +515,7 @@ export const COMMANDS = {
     async run() {
       const a = (await ask('api_id, api_hash va sessiya o\'chadi. "ha" deb yozing')).toLowerCase();
       if (a !== 'ha') { note('bekor qilindi'); return; }
-      if (st.client) { const { Api } = require('telegram'); try { await net(st.client.invoke(new Api.auth.LogOut())); } catch { /* ignore */ } }
+      if (st.client) { const { Api } = await gram(); try { await net(st.client.invoke(new Api.auth.LogOut())); } catch { /* ignore */ } }
       await shutdown(); store.clearAll(); clearState();
       st.chat = null; st.dialogs = [];
       ok("o'chirildi.");
@@ -540,7 +560,7 @@ export async function runText(text) {
 export function enableRepl() { st.repl = true; }
 
 export async function attachLiveMessages(redrawPrompt) {
-  const { NewMessage } = require('telegram/events');
+  const { NewMessage } = await gram();
   const client = await connect();
   client.addEventHandler(async (ev) => {
     const m = ev.message;
