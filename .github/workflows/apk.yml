@@ -137,8 +137,18 @@ jobs:
         run: |
           # The file name is found here: GitHub drops job outputs that look like a secret.
           APK=$(ls terminalgram-*.apk)
+          VER="${GITHUB_REF_NAME#v}"
+          if [ "$APK" != "terminalgram-$VER.apk" ]; then
+            echo "::error::APK nomi ($APK) teg versiyasiga ($VER) mos emas."
+            exit 1
+          fi
+          # Read by /update in the Android app. It is a release download, not the GitHub
+          # API, so phones are not limited to 60 checks an hour per IP address.
+          printf '{"version":"%s","apk":"%s","size":%s,"sha256":"%s"}\n' \
+            "$VER" "$APK" "$(stat -c%s "$APK")" "$(sha256sum "$APK" | cut -d' ' -f1)" > latest-android.json
+          cat latest-android.json
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$APK" --clobber
+            gh release upload "$GITHUB_REF_NAME" "$APK" latest-android.json --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$APK" --title "terminalgram ${GITHUB_REF_NAME#v}" --generate-notes
+            gh release create "$GITHUB_REF_NAME" "$APK" latest-android.json --title "terminalgram $VER" --generate-notes
           fi

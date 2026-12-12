@@ -26,7 +26,7 @@ APK — Capacitor WebView ichida ochiladigan `www/` ilova (qarang [web.md](web.m
 | `@capacitor/filesystem` | `/download` fayllarni `Directory.Documents` ga yozadi. Android 11+ da ruxsat so'ralmaydi, 8–10 da birinchi yuklashda so'raladi. Plagin `npx cap sync` da (CI) ro'yxatga olinadi |
 | `res/xml/data_extraction_rules.xml` | cloud backup va device transfer'dan hamma narsa chiqarilgan: sessiya boshqa qurilmaga ko'chmaydi |
 | `MainActivity.java` | `BridgeActivity`, faqat `UpdaterPlugin` ni ro'yxatga oladi |
-| `UpdaterPlugin.java` | `/update`: `getInfo` (versionName/Code), `download` (faqat `github.com/FirdavsAX/terminalgram/releases/download/...apk`, redirect faqat GitHub hostlariga, hajm ≤ 200 MB va **SHA-256** reliz `digest` iga teng bo'lishi shart), `install` (FileProvider + `ACTION_VIEW`; ruxsat bo'lmasa "noma'lum manbalar" sozlamasi) |
+| `UpdaterPlugin.java` | `/update`: `getInfo` (versionName/Code), `latest` (`releases/latest/download/latest-android.json`, ≤ 16 KB), `download` (faqat `github.com/FirdavsAX/terminalgram/releases/download/...apk`, redirect faqat GitHub hostlariga, hajm ≤ 200 MB va **SHA-256** `latest-android.json` dagiga teng bo'lishi shart), `install` (FileProvider + `ACTION_VIEW`; ruxsat bo'lmasa "noma'lum manbalar" sozlamasi) |
 | `res/xml/file_paths.xml` | FileProvider faqat `cache/updates/` ni ulashadi (yangilanish APK) |
 
 ### O'zgartirmang (yoki juda ehtiyot bo'ling)
@@ -101,10 +101,12 @@ Agent o'zi teg qo'ymaydi va reliz chiqarmaydi, faqat so'ralganda.
 
 ### Ilova ichida yangilash bilan bog'liq qoidalar
 
-- `src/update.js` `releases/latest` ni o'qiydi: draft/prerelease e'tiborsiz, asset nomi `terminalgram-X.Y.Z.apk`, `digest` (sha256) bo'lishi shart. Shuning uchun `apk.yml` dagi APK nomini o'zgartirmang.
+- Tekshiruv **GitHub API'siz**: `apk.yml` release job har relizga `latest-android.json` (`version`, `apk`, `size`, `sha256`) qo'shadi, ilova uni native `Updater.latest()` bilan `releases/latest/download/` dan o'qiydi. `api.github.com` ishlatmang: tokensiz u bir IP'ga soatiga 60 so'rov beradi, ko'p telefon bitta IP'da bo'ladi ("so'rovlar chegarasi" xatosi shundan edi).
+- `src/update.js` JSON'ni tekshiradi: versiya `X.Y.Z`, `apk` aynan `terminalgram-X.Y.Z.apk`, sha256 64 hex. APK nomini va teg formatini (`vX.Y.Z`) o'zgartirmang; release job nom tegga mos kelmasa to'xtaydi.
+- `latest-android.json` i yo'q eski relizlar (`v1.0.3` gacha) yangilanish sifatida ko'rilmaydi.
 - Faqat `X.Y.Z` solishtiriladi: `1.0.0-dev.N` test build'ga `1.0.0` taklif qilinmaydi (versionCode pastroq bo'lardi). Yangi reliz tegi oldingisidan katta bo'lsin.
 - Reliz **imzolangan** bo'lishi shart (release job buni tekshiradi): boshqa kalitli APK ni Android o'rnatmaydi.
-- CSP `connect-src` da `https://api.github.com` bor; boshqa host qo'shmang.
+- CSP'ga GitHub qo'shilmaydi: barcha yangilanish so'rovlari native qismda.
 
 ## Telefonda sinash
 

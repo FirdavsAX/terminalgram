@@ -5,11 +5,9 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 
 const Updater = registerPlugin('Updater');
 const REPO = 'FirdavsAX/terminalgram';
-const LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;
 export const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
-const ASSET = /^terminalgram-\d+\.\d+\.\d+\.apk$/;
 const SEEN_KEY = 'tg_update_seen';
-const CHECK_EVERY = 12 * 3600 * 1000; // the startup check runs at most twice a day (API rate limit)
+const CHECK_EVERY = 12 * 3600 * 1000; // the startup check runs at most twice a day
 
 export const supported = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
@@ -34,25 +32,23 @@ export async function installed() {
   return Updater.getInfo(); // { versionName, versionCode, canInstall }
 }
 
-/** { version, url, size, sha256 } of the latest release, or null if it has no usable APK. */
+/**
+ * { version, url, size, sha256 } of the latest release, or null if it has no Android update.
+ * Reads latest-android.json, which the release job (apk.yml) attaches to every release.
+ * It is fetched natively from a release download URL, not from api.github.com: the API
+ * allows only 60 requests an hour per IP, and many phones share one IP.
+ */
 export async function latest() {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 15000);
-  let r;
-  try {
-    r = await fetch(LATEST, { headers: { Accept: 'application/vnd.github+json' }, signal: ctl.signal, cache: 'no-store' });
-  } catch {
-    throw new Error("GitHub'ga ulanib bo'lmadi");
-  } finally { clearTimeout(t); }
-  if (r.status === 404) return null;
-  if (r.status === 403 || r.status === 429) throw new Error("GitHub so'rovlar chegarasi. Birozdan keyin urinib ko'ring");
-  if (!r.ok) throw new Error(`GitHub javobi ${r.status}`);
-  const j = await r.json();
-  if (j.draft || j.prerelease) return null;
-  const a = (j.assets || []).find((x) => ASSET.test(x.name));
-  const sha = a && String(a.digest || '').replace(/^sha256:/, '');
-  if (!a || !/^[0-9a-f]{64}$/.test(sha) || !parse(j.tag_name)) return null;
-  return { version: String(j.tag_name).replace(/^v/, ''), url: a.browser_download_url, size: a.size, sha256: sha };
+  const { json } = await Updater.latest();
+  if (!json) return null;
+  let j;
+  try { j = JSON.parse(json); } catch { throw new Error("yangilanish ma'lumoti buzilgan"); }
+  const version = String(j.version || '');
+  if (!/^\d+\.\d+\.\d+$/.test(version) || j.apk !== `terminalgram-${version}.apk`
+    || !Number.isInteger(j.size) || j.size <= 0 || !/^[0-9a-f]{64}$/.test(String(j.sha256 || ''))) {
+    throw new Error("yangilanish ma'lumoti noto'g'ri");
+  }
+  return { version, url: `https://github.com/${REPO}/releases/download/v${version}/${j.apk}`, size: j.size, sha256: j.sha256 };
 }
 
 /** Startup check: returns { current, next } when a newer release exists and was not checked recently. */
