@@ -5,7 +5,7 @@ import { Logger } from 'telegram/extensions';
 import { LogLevel } from 'telegram/extensions/Logger';
 import { term } from './term.js';
 import { store, isValidApiId, isValidApiHash } from './storage.js';
-import { dialogName, shortTime, errText } from './format.js';
+import { dialogName, shortTime, errText, clean, msgText, senderName } from './format.js';
 
 const VERSION = __APP_VERSION__;
 // Build-time key (see build.mjs). When present, users log in with phone + code only.
@@ -26,6 +26,12 @@ const state = {
   newestId: 0,    // largest message id printed for the open chat (catch-up after reconnect)
   shown: new Set(), // message ids already printed for the open chat
   lastOwnId: 0,   // newest own message id in the open chat (/delete without ID)
+  lastInId: 0,    // newest incoming message id in the open chat (/reply without N)
+  // Short numbers: ids[n - 1] is the real id of message #n. Sorted by id, which in
+  // Telegram means by time, so #1 is the oldest message loaded in the open chat.
+  ids: [],
+  info: new Map(),       // real id -> { who, text } for "↳" quote lines
+  replyWait: new Set(),  // quoted ids whose text is not loaded yet
   busy: false,
 };
 
@@ -78,29 +84,103 @@ function sameChat(m, d) {
   return d && m.chatId != null && d.id != null && m.chatId.toString() === d.id.toString();
 }
 
-function showMsg(m) {
-  if (state.shown.has(m.id)) return; // e.g. fetched by catch-up and also delivered as an update
-  state.shown.add(m.id);
-  term.msg(m, state.cur ? dialogName(state.cur) : '?');
-  if (m.id > state.newestId) state.newestId = m.id;
-  if (m.out && m.id > state.lastOwnId) state.lastOwnId = m.id;
+// ---------- short message numbers ----------
+const numOf = (id) => state.ids.indexOf(Number(id)) + 1; // 0 = not numbered
+const idOf = (n) => state.ids[n - 1] || 0;
+
+/** Gives message ids short numbers. Returns true if older ids moved existing numbers up. */
+function track(msgs) {
+  let shifted = false;
+  for (const { id } of msgs) {
+    const ids = state.ids;
+    if (ids.includes(id)) continue;
+    if (!ids.length || id > ids[ids.length - 1]) { ids.push(id); continue; }
+    ids.splice(ids.findIndex((x) => x > id), 0, id);
+    shifted = true;
+  }
+  return shifted;
 }
 
-function printMessages(msgs) {
-  msgs.forEach((m) => {
-    showMsg(m);
-    if (!state.oldestId || m.id < state.oldestId) state.oldestId = m.id;
+function snippet(m) {
+  const t = clean(msgText(m)).replace(/\s+/g, ' ').trim();
+  return t.length > 40 ? t.slice(0, 40) + '…' : t;
+}
+
+function remember(m) {
+  state.info.set(m.id, { who: senderName(m, state.cur ? dialogName(state.cur) : '?'), text: snippet(m) });
+}
+
+function render(m) {
+  remember(m);
+  const ref = m.replyTo && m.replyTo.replyToMsgId;
+  let reply = null;
+  if (ref) {
+    reply = { ref, no: numOf(ref), ...(state.info.get(ref) || {}) };
+    if (!state.info.has(ref)) state.replyWait.add(ref);
+  }
+  term.msg(m, state.cur ? dialogName(state.cur) : '?', { no: numOf(m.id), reply });
+}
+
+/** Loads the text of quoted messages that are not on screen, in one request. */
+async function loadQuotes() {
+  const d = state.cur;
+  const ids = [...state.replyWait];
+  state.replyWait.clear();
+  if (!d || !ids.length) return;
+  try {
+    const r = await net(state.client.getMessages(d.entity, { ids }));
+    if (state.cur !== d) return;
+    const got = new Map([...r].filter(Boolean).map((m) => [m.id, m]));
+    ids.forEach((id) => {
+      if (got.has(id)) remember(got.get(id));
+      term.setReply(id, state.info.get(id) || { who: '', text: "[o'chirilgan xabar]" });
+    });
+  } catch { /* the quote stays "…" */ }
+}
+
+/** Prints messages (oldest first), keeping numbers in time order. */
+function showMsgs(msgs) {
+  const fresh = msgs.filter((m) => !state.shown.has(m.id)); // e.g. catch-up and an update together
+  if (!fresh.length) return;
+  const shifted = track(fresh);
+  fresh.forEach((m) => {
+    state.shown.add(m.id);
+    render(m);
+    if (m.id > state.newestId) state.newestId = m.id;
+    if (m.out && m.id > state.lastOwnId) state.lastOwnId = m.id;
+    if (!m.out && m.id > state.lastInId) state.lastInId = m.id;
   });
+  if (shifted) {
+    term.renumber(numOf);
+    term.dim("raqamlar vaqt bo'yicha yangilandi: #1 eng eski xabar");
+  }
+  loadQuotes();
+}
+
+function showMsg(m) { showMsgs([m]); }
+
+function printMessages(msgs) {
+  showMsgs(msgs);
+  msgs.forEach((m) => { if (!state.oldestId || m.id < state.oldestId) state.oldestId = m.id; });
+}
+
+function msgLabel(id) {
+  const i = state.info.get(id);
+  return `#${numOf(id)}` + (i ? ` (${i.text})` : '');
 }
 
 async function deleteMessages(ids) {
-  const label = ids.map((id) => '#' + id).join(' ');
+  const label = ids.length === 1 ? msgLabel(ids[0]) : ids.map((id) => '#' + numOf(id)).join(' ');
   const a = (await term.ask(`${label} o'chirilsinmi? ha = hamma uchun, men = faqat menda`)).toLowerCase();
   term.setPrompt(promptFor(state.cur));
   if (a !== 'ha' && a !== 'men') { term.dim('bekor qilindi'); return; }
   if (!state.online) { term.dim("aloqa yo'q. Ulangach qayta urinib ko'ring"); return; }
   await net(state.client.deleteMessages(state.cur.entity, ids, { revoke: a === 'ha' }));
   term.markDeleted(ids);
+  ids.forEach((id) => {
+    const i = state.info.get(id);
+    if (i) { i.text = "[o'chirildi]"; term.setReply(id, i); }
+  });
   if (ids.includes(state.lastOwnId)) state.lastOwnId = 0;
   term.ok(`${label} o'chirildi` + (a === 'ha' ? '' : ' (faqat sizda)'));
 }
@@ -113,6 +193,10 @@ async function openChat(i) {
   state.newestId = 0;
   state.shown = new Set();
   state.lastOwnId = 0;
+  state.lastInId = 0;
+  state.ids = [];
+  state.info = new Map();
+  state.replyWait = new Set();
   term.resetDay();
   term.setPrompt(promptFor(d));
   term.acc(dialogName(d, 40));
@@ -183,7 +267,7 @@ async function catchUp() {
     if (d && state.newestId) {
       const r = await net(state.client.getMessages(d.entity, { minId: state.newestId, limit: 50 }));
       if (state.cur !== d) return;
-      [...r].reverse().forEach(showMsg);
+      showMsgs([...r].reverse());
       d.unreadCount = 0;
       if (r.length) state.client.markAsRead(d.entity).catch(() => {});
     }
@@ -218,23 +302,38 @@ const COMMANDS = {
   },
   '/send': { args: 'matn', help: 'xabar yuborish', run: (arg) => send(arg) },
   '/reply': {
-    args: 'ID matn', help: '#ID xabarga javob',
+    args: '[N] matn', help: '#N xabarga javob (N siz: oxirgi kelgan xabarga)',
     async run(arg) {
+      if (needChat()) return;
       const m = arg.match(/^#?(\d+)\s+([\s\S]+)/);
-      if (!m) { term.dim('/reply ID matn'); return; }
-      await send(m[2], parseInt(m[1], 10));
+      let id;
+      let text;
+      if (m) {
+        id = idOf(parseInt(m[1], 10));
+        if (!id) { term.dim(`#${m[1]} raqamli xabar yo'q. Raqam xabar sarlavhasida ko'rinadi`); return; }
+        text = m[2];
+      } else {
+        id = state.lastInId;
+        if (!id) { term.dim('javob beriladigan xabar yo\'q. /reply N matn'); return; }
+        text = arg;
+      }
+      if (!text) { term.dim('/reply N matn'); return; }
+      await send(text, id);
     },
   },
   '/delete': {
-    args: '[ID...]', help: "xabarni o'chirish (ID siz: oxirgi xabaringiz)",
+    args: '[N...]', help: "#N xabarni o'chirish (N siz: oxirgi xabaringiz)",
     async run(arg) {
       if (needChat()) return;
-      let ids = (arg.match(/\d+/g) || []).map(Number);
+      const nums = (arg.match(/\d+/g) || []).map(Number);
+      let ids = nums.map(idOf);
+      const bad = nums.filter((n, i) => !ids[i]);
+      if (bad.length) { term.dim(`bunday raqamli xabar yo'q: ${bad.map((n) => '#' + n).join(' ')}`); return; }
       if (!ids.length) {
-        if (!state.lastOwnId) { term.dim("o'chirish uchun xabaringiz yo'q. /delete ID yoki xabarni bosing"); return; }
+        if (!state.lastOwnId) { term.dim("o'chirish uchun xabaringiz yo'q. /delete N yoki xabarni bosing"); return; }
         ids = [state.lastOwnId];
       }
-      await deleteMessages(ids.slice(0, 100));
+      await deleteMessages([...new Set(ids)].slice(0, 100));
     },
   },
   '/search': {
@@ -246,7 +345,12 @@ const COMMANDS = {
       const r = await net(state.client.getMessages(d.entity, { search: arg, limit: PAGE }));
       if (state.cur !== d) return;
       term.sep(`qidiruv: ${arg}`); term.resetDay();
-      [...r].reverse().forEach((m) => term.msg(m, dialogName(state.cur)));
+      const found = [...r].reverse();
+      // Found messages get numbers too, so they can be answered or deleted.
+      const shifted = track(found);
+      found.forEach(render);
+      if (shifted) term.renumber(numOf);
+      loadQuotes();
       term.dim(`${r.length} ta topildi`);
     },
   },
@@ -357,8 +461,10 @@ function onNewMessage(ev) {
 async function main() {
   term.onSubmit(exec);
   term.onMessageAction((action, id) => {
-    if (action === 'reply') term.setInput(`/reply ${id} `);
-    if (action === 'delete') exec(`/delete ${id}`);
+    const n = numOf(id);
+    if (!n) return;
+    if (action === 'reply') term.setInput(`/reply ${n} `);
+    if (action === 'delete') exec(`/delete ${n}`);
   });
   refreshStatus();
   term.acc(`terminalgram ${VERSION}`);
