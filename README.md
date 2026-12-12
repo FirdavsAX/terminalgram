@@ -105,6 +105,30 @@ Installer yig'ish (shu OS uchun): `cd desktop && npm run dist`. Natija `desktop/
 
 CI: `.github/workflows/desktop.yml` `v*` teg va qo'lda **Run workflow** da Windows va Linux uchun yig'adi va **Artifacts** ga qo'yadi. Tegda fayllarni o'sha tegdagi Release'ga qo'shadi. Release'ni `apk.yml` yaratadi, desktop workflow uni 30 daqiqagacha kutadi va o'zi yaratmaydi, shuning uchun ikkala workflow to'qnashmaydi.
 
+## Windows terminali: `davs`
+
+cmd/PowerShell uchun alohida buyruq (`cli/` papkasi, Node.js 22+). Brauzer yoki Electron kerak emas.
+
+```powershell
+cd cli
+npm install
+npm link             # davs buyrug'i PATH'ga tushadi
+```
+
+Birinchi ishga tushirishda `api_id`/`api_hash` (yoki `TG_API_ID`/`TG_API_HASH` env), telefon va kod so'raladi. Ular Windows DPAPI bilan shifrlanadi.
+
+| Buyruq | Vazifasi |
+| --- | --- |
+| `davs` | interaktiv rejim (oddiy matn ochiq chatga yuboriladi) |
+| `davs -chats` / `-unread` | chatlar ro'yxati |
+| `davs -open 1` | 1-chatni ochish |
+| `davs -send 4 Salom` | 4-chatga yuborish (`-send matn` ochiq chatga) |
+| `davs -reply 3 xo'p` | `#3` xabarga javob |
+| `davs -download 3` | `#3` rasm/video/faylni yuklab olish; `3 5-7`, `--dir D:\papka` ham mumkin |
+| `davs -delete 3`, `-search so'z`, `-more`, `-back`, `-logout`, `-reset`, `-help` | web ilovadagi kabi |
+
+Prefiks `-` (cmd'da `/` noqulay), `/` ham ishlaydi. Yuklanganlar `%USERPROFILE%\Downloads\terminalgram\<chat>` ga tushadi. `&`, `|`, `<`, `>` bor matnni qo'shtirnoqqa oling: `davs -send 4 "a & b"`. Bir vaqtda faqat bitta `davs` ishlaydi.
+
 ## Reliz chiqarish (loyiha egasi uchun)
 
 ### 1. Bir martalik sozlash: GitHub Secrets

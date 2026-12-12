@@ -1,0 +1,12 @@
+{
+  "name": "davs",
+  "version": "1.0.0",
+  "description": "terminalgram for the Windows terminal (cmd / PowerShell): the davs command",
+  "type": "module",
+  "bin": { "davs": "bin/davs.js" },
+  "files": ["bin", "src"],
+  "scripts": { "test": "node test/run.mjs" },
+  "engines": { "node": ">=22" },
+  "license": "Apache-2.0",
+  "dependencies": { "telegram": "^2.26.22" }
+}
