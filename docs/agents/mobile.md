@@ -26,7 +26,7 @@ APK — Capacitor WebView ichida ochiladigan `www/` ilova (qarang [web.md](web.m
 | `@capacitor/filesystem` | `/download` fayllarni `Directory.Documents` ga yozadi. Android 11+ da ruxsat so'ralmaydi, 8–10 da birinchi yuklashda so'raladi. Plagin `npx cap sync` da (CI) ro'yxatga olinadi |
 | `res/xml/data_extraction_rules.xml` | cloud backup va device transfer'dan hamma narsa chiqarilgan: sessiya boshqa qurilmaga ko'chmaydi |
 | `MainActivity.java` | `BridgeActivity`, faqat `UpdaterPlugin` ni ro'yxatga oladi |
-| `UpdaterPlugin.java` | `/update`: `getInfo` (versionName/Code), `latest` (`releases/latest/download/latest-android.json`, ≤ 16 KB), `download` (faqat `github.com/FirdavsAX/terminalgram/releases/download/...apk`, redirect faqat GitHub hostlariga, hajm ≤ 200 MB va **SHA-256** `latest-android.json` dagiga teng bo'lishi shart), `install` (FileProvider + `ACTION_VIEW`; ruxsat bo'lmasa "noma'lum manbalar" sozlamasi) |
+| `UpdaterPlugin.java` | `/update`: `getInfo` (versionName/Code), `latest` (`releases/latest/download/latest-android.json`, ≤ 16 KB), `download` (`size` ni `call.getData().optLong` bilan o'qing: `getLong` Integer sonda 0 qaytaradi; faqat `github.com/FirdavsAX/terminalgram/releases/download/...apk`, redirect faqat GitHub hostlariga, hajm ≤ 200 MB va **SHA-256** `latest-android.json` dagiga teng bo'lishi shart), `install` (FileProvider + `ACTION_VIEW`; ruxsat bo'lmasa "noma'lum manbalar" sozlamasi) |
 | `res/xml/file_paths.xml` | FileProvider faqat `cache/updates/` ni ulashadi (yangilanish APK) |
 
 ### O'zgartirmang (yoki juda ehtiyot bo'ling)

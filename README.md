@@ -37,6 +37,7 @@ Keyingi rejada: rasm/video belgisini bosganda Telegram'ni aynan o'sha xabarda oc
 | `/reply [N] matn` | `#N` xabarga javob (N siz — oxirgi kelgan xabarga) |
 | `/delete [N...]` | `#N` xabarni o'chirish (N siz — oxirgi xabaringiz) |
 | `/download N...` | `#N` rasm/video/faylni yuklab olish (`/download 3 5-7` ham bo'ladi) |
+| `/upload [-g] [izoh]` | fayl yuborish: fayllar oynasi ochiladi (`-g`: galereyadan rasm/video) |
 | `/search so'z` | ochiq chatda qidirish |
 | `/more` | eskiroq xabarlar |
 | `/back` | chatdan chiqish |

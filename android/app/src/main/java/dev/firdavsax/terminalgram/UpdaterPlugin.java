@@ -115,7 +115,9 @@ public class UpdaterPlugin extends Plugin {
     @PluginMethod
     public void download(PluginCall call) {
         final String url = call.getString("url", "");
-        final long size = call.getLong("size", 0L);
+        // PluginCall.getLong() returns the default for a JSON number that parsed as an Integer
+        // (every APK under 2 GB), which made every update fail with "noto'g'ri fayl hajmi".
+        final long size = call.getData().optLong("size", 0L);
         final String sha = call.getString("sha256", "").toLowerCase();
         if (!url.startsWith(ALLOWED) || !url.endsWith(".apk") || url.contains("..")) { call.reject("ruxsat etilmagan manzil"); return; }
         if (size <= 0 || size > MAX_SIZE) { call.reject("noto'g'ri fayl hajmi"); return; }
