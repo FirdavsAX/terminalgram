@@ -8,6 +8,9 @@ import { store, isValidApiId, isValidApiHash } from './storage.js';
 import { dialogName, shortTime, errText, clean, msgText, senderName, mediaInfo, formatSize, extForMime, safeFileName } from './format.js';
 import { saveFile, native } from './download.js';
 import * as updater from './update.js';
+import { pickFile, MAX_UPLOAD } from './upload.js';
+import { CustomFile } from 'telegram/client/uploads';
+import { Buffer } from 'buffer';
 
 const VERSION = __APP_VERSION__;
 // Build-time key (see build.mjs). When present, users log in with phone + code only.
@@ -253,6 +256,45 @@ async function sendOne(text, replyTo) {
   }
 }
 
+// ---------- upload ----------
+/** /upload [-g] [izoh]: pick a file (or, with -g, a photo/video from the gallery) and send it to the open chat. */
+async function upload(arg, replyTo) {
+  if (needChat()) return;
+  const gallery = /^-g(\s|$)/i.test(arg);
+  const caption = (gallery ? arg.slice(2) : arg).trim();
+  const chat = state.cur;
+  term.dim(gallery ? 'galereya ochilmoqda…' : 'fayl tanlang…');
+  const file = await pickFile({ mediaOnly: gallery });
+  if (!file) { term.dim('bekor qilindi'); return; }
+  if (state.cur !== chat) { term.dim('chat almashdi, yuborilmadi'); return; }
+  if (!file.size) { term.dim("bo'sh fayl yuborilmaydi"); return; }
+  if (file.size > MAX_UPLOAD) { term.err(`fayl katta: ${formatSize(file.size)} (eng ko'pi ${formatSize(MAX_UPLOAD)})`); return; }
+  const name = safeFileName(file.name || 'fayl', 'fayl');
+  const label = `${name} (${formatSize(file.size)})`;
+  const line = term.dim(`${label}: tayyorlanmoqda…`);
+  try {
+    const buf = Buffer.from(await file.arrayBuffer());
+    let shown = 0;
+    const m = await state.client.sendFile(chat.entity, {
+      file: new CustomFile(name, file.size, '', buf),
+      caption: caption || undefined,
+      replyTo,
+      forceDocument: !gallery && !/^(image|video)\//.test(file.type || ''),
+      progressCallback: (p) => {
+        const now = Date.now();
+        if (now - shown < 250) return;
+        shown = now;
+        line.textContent = `${label}: ${Math.floor(Number(p) * 100)}%`;
+      },
+    });
+    line.textContent = `${label}: yuborildi`;
+    if (state.cur === chat) showMsg(m);
+  } catch (e) {
+    line.textContent = `${label}: yuborilmadi`;
+    throw e;
+  }
+}
+
 // ---------- download ----------
 // The whole file is held in memory before it is written, so phones get a limit.
 const ASK_SIZE = 100 * 1024 * 1024;
@@ -491,6 +533,10 @@ const COMMANDS = {
     run() { state.cur = null; term.setPrompt('>'); refreshStatus(); term.dim('chat yopildi'); },
   },
   '/send': { args: 'matn', help: 'xabar yuborish', run: (arg) => send(arg) },
+  '/upload': {
+    args: '[-g] [izoh]', help: "fayl yuborish: fayllar oynasi ochiladi (-g: galereya)",
+    run: (arg) => upload(arg),
+  },
   '/reply': {
     args: '[N] matn', help: '#N xabarga javob (N siz: oxirgi kelgan xabarga)',
     async run(arg) {
