@@ -4,14 +4,73 @@ Alohida Node paketi (`cli/package.json`, ESM, Node 22+). Web ilovadan farqi: bra
 
 ## Fayllar
 
-| Fayl | Vazifasi |
+`bin/davs.js` bor-yo'g'i `src/cli.js` ni chaqiradi. Barcha mantiq `cli/src/` da, mas'uliyat bo'yicha papkalarga bo'lingan:
+
+```
+cli/
+  bin/davs.js            kirish nuqtasi (3 qator)
+  build.mjs              esbuild + Node SEA (davs.exe), kirish: bin/davs.js
+  test/                  soxta Telegram bilan end-to-end sinov
+  src/
+    cli.js               argv: argumentsiz -> repl.js, argumentli -> bitta buyruq; signal/rejection
+    repl.js              interaktiv rejim: readline, Tab, qatorlar navbati
+    errors.js            explain(e): xatoni tushuntirish, buzuq kalit/sessiyani tozalash
+    config.js            VERSION, o'rnatilgan kalit, PAGE, UNREAD_*, NET_TIMEOUT, MAX_MSG, BIG_FILE
+    format.js            sof formatlash, clean(), safeFileName (src/format.js nusxasi)
+    ui.js                rang, print (prompt'ni qayta chizadi), ask, progress
+    store.js             state/* ga yupqa fasad
+    client/
+      gram.js            GramJS ni kerak bo'lganda yuklash (+ test uchun soxta mijoz)
+      connect.js         connect(): kalit (env > saqlangan > o'rnatilgan > so'rash), login, shutdown()
+      net.js             net(): 20 s kutish chegarasi
+    state/
+      session.js         `st` (jarayon holati) YAGONA egasi + persist()
+      statefile.js       state.json (chat nomlari, id'lar; matn yo'q)
+      secrets.js         secure.bin (api_id/api_hash/sessiya), dpapi.js — Windows DPAPI
+      lock.js            davs.lock (bitta sessiya - bitta jarayon)
+      paths.js           DIR va fayl yo'llari (DAVS_HOME)
+    chats/
+      dialogs.js         chatlar ro'yxati, unreadSlice(), raqamlash
+      select.js          useChat/selectChat/resolveChat/entityOf/needChat
+    messages/
+      numbering.js       #N raqamlar: numOf, idOf, track
+      render.js          render, showMsgs (id'lar await'dan OLDIN band qilinadi), "── N ta yangi ──"
+      readstate.js       markReadUpTo, fetchAfter/fetchRecent/fetchUnread
+      open.js            showChat/openByArg: -open va -unread N umumiy oqimi
+      live.js            REPL'da kelayotgan xabarlar
+      send.js            chunks, stdin, send, primeChat
+      download.js        -download
+    commands/
+      index.js           COMMANDS ro'yxati, parseCommand, runCommand, runText
+      <nom>.js           har buyruq alohida fayl (account.js: back/clear/version/logout/reset/exit)
+```
+
+Bog'liqlik yo'nalishi (teskarisi taqiqlangan, sikl yo'q):
+
+```
+bin -> cli -> repl -> commands -> messages -> chats -> client -> state -> (fayllar)
+                                      ui / format / config: hamma ishlatadi
+```
+
+| Nimani o'zgartirmoqchisiz | Qayerda |
 | --- | --- |
-| `cli/bin/davs.js` | kirish nuqtasi: argumentsiz — interaktiv (REPL), argumentli — bitta buyruq va chiqish |
-| `cli/src/core.js` | `COMMANDS`, GramJS mijozi, `#N` raqamlar, `download` |
-| `cli/src/store.js` | DPAPI bilan shifrlangan `secure.bin`, `state.json`, `davs.lock` |
-| `cli/src/ui.js` | rang, chiqarish, savol (parol yashirin), yuklash progressi |
-| `cli/src/format.js` | sof formatlash + `safeFileName` |
-| `cli/test/` | soxta (mock) Telegram bilan end-to-end sinov: `cd cli && npm test` |
+| Yangi buyruq | `commands/<nom>.js` + `commands/index.js` ro'yxati |
+| O'qilgan/o'qilmagan mantig'i | `messages/readstate.js`, `messages/open.js`, `commands/unread.js` |
+| Xabar chiqarish ko'rinishi | `messages/render.js` |
+| Kelayotgan xabarlar (REPL) | `messages/live.js` |
+| Chat ro'yxati, raqamlash | `chats/dialogs.js`, `chats/select.js` |
+| Nimani diskka saqlash | `state/session.js` (`persist`), `state/statefile.js` |
+| Login, kalitlar | `client/connect.js`, `state/secrets.js` |
+| Chegaralar (sahifa, kutish) | `config.js` |
+
+## O'qilgan / o'qilmagan
+
+- **Qoida:** chat faqat **ekranga chiqarilgan eng yangi xabargacha** o'qilgan deb belgilanadi (`markReadUpTo(entity, maxId)`), hech qachon "hammasi" emas. So'rov `await` qilinadi, aks holda bir martalik `davs` chiqib ketib, belgi yo'qolishi mumkin.
+- `-unread` (argumentsiz, `-chats` shart emas): ro'yxatni yangilaydi, o'qilmagan chatlarning (≤10) o'qilmagan xabarlarini (har biri ≤30, eskisidan boshlab) chiqaradi va o'qilgan deb belgilaydi. Bitta chat bo'lsa u ochiq qoladi (`#N` ishlaydi). Chiqmay qolganlari haqida "yana … bor" deyiladi va ular o'qilmagan bo'lib qoladi.
+- `-unread N|ism` = `-open N|ism`. `-open` o'qilmagani `PAGE` dan ko'p bo'lsa, o'qilmaganlarning hammasini (≤100) oladi; birinchi yangi xabar oldidan `── N ta yangi ──` chiqadi (`dialog.readInboxMaxId` bo'yicha).
+- `-open` (argumentsiz) ochiq chatni **yangilaydi**: raqamlar saqlanadi, faqat yangi xabarlar chiqadi ("yangi xabar yo'q").
+- REPL: ochiq chatdagi xabar chiqadi va shu xabargacha o'qilgan bo'ladi; boshqa chatdan kelsa faqat `● Ali: yangi xabar (+3)` qatori va hisoblagich oshadi (matn ko'rsatilmaydi, shuning uchun o'qilgan deb belgilanmaydi).
+- Testda: `DAVS_MOCK=bulk` (45 o'qilmagan), `DAVS_MOCK_STATEFUL=1` (`read.log` dagi belgi serverdek hisobga olinadi).
 
 ## Qoidalar
 
@@ -44,7 +103,7 @@ Alohida Node paketi (`cli/package.json`, ESM, Node 22+). Web ilovadan farqi: bra
 
 - Secret faqat bundle qadamida; postject qadami (`--exe-only`) secretsiz. Kalitni hech qachon repoga yozmang. Exe'dan uni chiqarib olish mumkin, xuddi APK'dagidek.
 - Kalit tartibi: env > saqlangan > o'rnatilgan (exe) > so'rash. O'rnatilgan kalit `secure.bin` ga yozilmaydi.
-- `core.js` GramJS'ni `await import()` bilan yuklaydi (bundler ko'rishi uchun); `bufferutil`/`utf-8-validate` o'rniga ularning JS `fallback.js` fayllari (native `.node` exe'ga kirmaydi). Testda soxta mijoz `globalThis.__DAVS_TEST_GRAM__` orqali beriladi.
+- `client/gram.js` GramJS'ni `await import()` bilan yuklaydi (bundler ko'rishi uchun); `bufferutil`/`utf-8-validate` o'rniga ularning JS `fallback.js` fayllari (native `.node` exe'ga kirmaydi). Testda soxta mijoz `globalThis.__DAVS_TEST_GRAM__` orqali beriladi.
 - Lokal: `cd cli && npm run build:exe` -> `cli/dist/davs.exe`. Haqiqiy login qo'lda sinalishi kerak.
 
 ## O'rnatish

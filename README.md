@@ -150,7 +150,8 @@ Telefon va kod so'raladi. Saqlanadigan ma'lumotlar Windows DPAPI bilan shifrlana
 | Buyruq | Vazifasi |
 | --- | --- |
 | `davs` | interaktiv rejim (oddiy matn ochiq chatga yuboriladi) |
-| `davs -chats` / `-unread` | chatlar ro'yxati |
+| `davs -chats` | chatlar ro'yxati |
+| `davs -unread` | o'qilmagan xabarlarni ko'rsatadi va o'qilgan deb belgilaydi (`-chats` shart emas); `-unread N` = `-open N` |
 | `davs -open 1` | 1-chatni ochish (`davs -open ali` ism bo'yicha ham) |
 | `davs -send 4 Salom` | 4-chatga yuborish (`-send matn` ochiq chatga) |
 | `davs -reply 3 xo'p` | `#3` xabarga javob |
