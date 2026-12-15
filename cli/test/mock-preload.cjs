@@ -47,6 +47,11 @@ class Client {
     return o.limit ? list.slice(0, o.limit) : list;
   }
   async sendMessage(_e, o) { const m = mk(105 + sent.length, o.message, { out: true, replyTo: o.replyTo ? { replyToMsgId: o.replyTo } : undefined }); sent.push(m); return m; }
+  async sendFile(_e, o) {
+    o.progressCallback(0.5);
+    if (process.env.DAVS_HOME) fs.appendFileSync(require('path').join(process.env.DAVS_HOME, 'upload.log'), JSON.stringify({ file: o.file, caption: o.caption, force: o.forceDocument }) + '\n');
+    const m = mk(105 + sent.length, o.caption || 'fayl', { out: true }); sent.push(m); return m;
+  }
   async downloadMedia(m, o) { o.progressCallback(100, 200); fs.writeFileSync(o.outputFile, 'DATA' + m.id); }
   async markAsRead(_e, _m, o) { logRead({ maxId: o && o.maxId }); }
   async deleteMessages() {}
