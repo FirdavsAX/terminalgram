@@ -39,6 +39,7 @@ cli/
       open.js            showChat/openByArg: -open va -unread N umumiy oqimi
       live.js            REPL'da kelayotgan xabarlar
       send.js            chunks, stdin, send, primeChat
+      upload.js          -upload
       download.js        -download
     commands/
       index.js           COMMANDS ro'yxati, parseCommand, runCommand, runText
@@ -86,6 +87,10 @@ bin -> cli -> repl -> commands -> messages -> chats -> client -> state -> (fayll
 - Bir martalik `-send` kimga ketganini `→ Ali` qatori bilan ko'rsatadi (raqam eskirgan ro'yxatdan bo'lishi mumkin).
 - `state.json` da faqat chat nomlari va xabar id'lari bor, **xabar matni yozilmaydi** (iqtiboslar xotirada, kerak bo'lsa serverdan olinadi). Buzilgan `state.json` e'tiborsiz qoldiriladi.
 - `davs.lock`: yangi yaratilgan bo'sh qulf poyga holatida o'chirib yuborilmaydi. Tab — buyruq nomini to'ldiradi (REPL).
+
+## `-upload`
+
+`-upload [N] [-g] fayl [izoh]` (`commands/upload.js` + `messages/upload.js`). Yo'lda bo'sh joy bo'lsa `"qo'shtirnoq"` ichida. `N` bo'lsa shu chat tanlanadi. Fayl diskdan oqim bilan yuboriladi (GramJS yo'lni o'zi o'qiydi), `net()` 20 s chegarasisiz; `MAX_UPLOAD` = 2000 MB. Standart: hujjat sifatida; `-g` va kengaytma rasm/video bo'lsa media sifatida. Xatoda `exitCode = 1`.
 
 ## `-download`
 

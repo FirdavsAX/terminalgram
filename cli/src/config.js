@@ -15,4 +15,5 @@ export const UNREAD_PER_CHAT = 30;         // most messages per chat printed by 
 export const NET_TIMEOUT = 20000;
 export const MAX_MSG = 4096;               // Telegram's text limit per message
 export const BIG_FILE = 300 * 1024 * 1024; // -download asks before fetching more than this
+export const MAX_UPLOAD = 2000 * 1024 * 1024; // Telegram's limit for a file (4 GB with Premium)
 export const FATAL_LOGIN = /API_ID_INVALID|API_ID_PUBLISHED_FLOOD|AUTH_RESTART|PHONE_NUMBER_BANNED|FLOOD_WAIT/;

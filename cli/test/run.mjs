@@ -45,10 +45,21 @@ r = davs('-send', '2', 'Salom dunyo');
 assert.match(r.out, /you/); assert.match(r.out, /Salom dunyo/);
 r = davs('-reply', '1', 'xo\'p');
 assert.match(r.out, /↳ #\d Ali: salom/);
+// ---- -upload ----
+const up = path.join(tmp, 'my file.txt'); fs.writeFileSync(up, 'hello');
+r = davs('-upload', `"${up}"`, 'izoh', 'matni'); assert.equal(r.code, 0, r.out); assert.match(r.out, /my file\.txt \(5 B\): yuborildi/);
+let ul = fs.readFileSync(path.join(tmp, 'cfg', 'upload.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+assert.equal(ul[0].file, up); assert.equal(ul[0].caption, 'izoh matni'); assert.equal(ul[0].force, true);
+r = davs('-upload', '-g', `"${up}"`); assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'cfg', 'upload.log'), 'utf8').trim().split('\n').pop()).force, true, 'non-media stays a document');
+r = davs('-upload', path.join(tmp, 'yoq.bin')); assert.match(r.out, /topilmadi/);
+r = davs('-upload', tmp); assert.match(r.out, /fayl emas/);
+r = davs('-upload', '2', `"${up}"`); assert.match(r.out, /→ Dilnoza/);
+r = davs('-upload'); assert.match(r.out, /davs -upload/);
 r = davs('-xyz');
 assert.match(r.out, /noma'lum/);
 r = davs('-back'); assert.match(r.out, /chat yopildi/);
 r = davs('-download', '1'); assert.match(r.out, /avval/);
+r = davs('-upload', 'x.txt'); assert.match(r.out, /avval/);
 
 // ---- hardening ----
 r = davs('-chats'); assert.match(r.out, /2 ta o'qilmagan, 2 ta chat/);

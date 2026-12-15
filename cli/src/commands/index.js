@@ -11,6 +11,7 @@ import { send } from './send.js';
 import { reply } from './reply.js';
 import { del } from './delete.js';
 import { download } from './download.js';
+import { upload } from './upload.js';
 import { search } from './search.js';
 import { more } from './more.js';
 import { back, clear, version, logout, reset, exit } from './account.js';
@@ -18,7 +19,7 @@ import { send as sendText } from '../messages/send.js';
 
 export const COMMANDS = {
   help: { help: 'yordam', local: true, run() { printHelp(COMMANDS); } },
-  chats, unread, open, send, reply, delete: del, download, search, more, back, clear, version, logout, reset, exit,
+  chats, unread, open, send, reply, upload, delete: del, download, search, more, back, clear, version, logout, reset, exit,
 };
 
 /** Splits "-open 1" / "/open 1" / "open 1" into { name, arg }; null for plain text. */

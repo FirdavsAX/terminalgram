@@ -156,6 +156,7 @@ Telefon va kod so'raladi. Saqlanadigan ma'lumotlar Windows DPAPI bilan shifrlana
 | `davs -open 1` | 1-chatni ochish (`davs -open ali` ism bo'yicha ham) |
 | `davs -send 4 Salom` | 4-chatga yuborish (`-send matn` ochiq chatga) |
 | `davs -reply 3 xo'p` | `#3` xabarga javob |
+| `davs -upload fayl` | faylni ochiq chatga yuborish; `-upload 2 "D:\a b.pdf" izoh` (N-chatga, izoh bilan), `-g` rasm/video sifatida |
 | `davs -download 3` | `#3` rasm/video/faylni yuklab olish; `3 5-7`, `--dir D:\papka` ham mumkin; 300 MB dan kattasi uchun `-y` |
 | `davs -delete 3`, `-search so'z`, `-more`, `-back`, `-logout`, `-reset`, `-help` | web ilovadagi kabi |
 
